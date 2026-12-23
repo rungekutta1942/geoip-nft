@@ -19,7 +19,9 @@ The data is the free [IP to Country Lite](https://db-ip.com/db/download/ip-to-co
 | Internet access | yes | no |
 | Privileges | none | `CAP_NET_ADMIN`, to change the firewall |
 
-The two are separate services, so that the part that talks to the internet cannot change the firewall. `load` checks the file again and replaces the maps in one transaction, so they are never half filled. It writes the nftables commands itself, from parsed addresses and numbers, so neither a bad download nor a compromised `fetch` can add a rule to the firewall. The worst that either can do is to put addresses in the wrong country.
+Both are the same program, run as two services with different rights. The one that handles data from the internet cannot change the firewall, and the one that changes the firewall has no internet access. All that passes between them is a list of addresses and country codes.
+
+`load` does not trust that list. It checks every line again and writes the nftables commands itself, so whatever is in the file, it cannot add a rule to your firewall. At worst, addresses end up in the wrong country. The maps are replaced in one transaction, so they are never half filled.
 
 `fetch` refuses the new data, and keeps the old, when:
 
@@ -116,7 +118,15 @@ networking.nftables.ruleset = ''
 
 ## Configuration
 
-See [`example.toml`](example.toml) for every setting and its default. `geoip-nft countries` lists every country that you can choose, with its code, number and name. After a change, run `geoip-nft check` and `systemctl restart geoip-nft-load.service`. A new country needs no new download. If you changed the countries or their numbers, also write the file with the country names again, and test the ruleset with `nft -c -f /etc/nftables.conf` before you load it.
+The configuration file is `/etc/geoip-nft.toml`. On NixOS the module writes it from `settings`. The only setting that you must choose is the list of countries:
+
+```toml
+countries = ["AQ", "NO"]
+```
+
+See [`example.toml`](example.toml) for every setting and its default. To use another file, give its path with `-config`, for example `geoip-nft check -config test.toml`.
+
+`geoip-nft countries` lists every country that you can choose, with its code, number and name. After a change, run `geoip-nft check` and `systemctl restart geoip-nft-load.service`. A new country needs no new download. If you changed the countries or their numbers, also write the file with the country names again, and test the ruleset with `nft -c -f /etc/nftables.conf` before you load it.
 
 ## When a change is refused
 
