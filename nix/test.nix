@@ -40,9 +40,12 @@ testers.runNixOSTest {
         metrics_file = "/var/lib/metrics/geoip-nft.prom";
       };
     };
-    # The test starts each fetch itself.
+    # The test starts each later fetch itself.
     systemd.timers.geoip-nft-fetch.enable = false;
-    systemd.tmpfiles.rules = [ "d /var/lib/metrics" ];
+    systemd.tmpfiles.rules = [
+      "d /var/lib/metrics"
+      "C /srv/world.csv.gz - - - - ${runCommand "world.csv.gz" { } "gzip < ${world} > $out"}"
+    ];
 
     networking.nftables.enable = true;
     networking.nftables.ruleset = ''
@@ -74,7 +77,7 @@ testers.runNixOSTest {
 
   testScript = ''
     def publish(edit):
-        machine.succeed(f"mkdir -p /srv; sed '{edit}' ${world} | gzip > /srv/world.csv.gz")
+        machine.succeed(f"sed '{edit}' ${world} | gzip > /srv/world.csv.gz")
 
     def assert_loaded(ipv4):
         machine.succeed(f"nft list map inet filter geoip4 | grep -F '{ipv4} : 0x00000242'")
@@ -86,12 +89,8 @@ testers.runNixOSTest {
     with subtest("the ruleset can name a country"):
         machine.succeed("nft list chain inet filter input | grep 'meta mark 0x00000242 .* drop'")
 
-    with subtest("nothing to load before the first fetch"):
-        machine.fail("systemctl is-failed geoip-nft-load.service")
-
-    with subtest("a fetch fills the maps"):
-        publish("")
-        machine.succeed("systemctl start geoip-nft-fetch.service")
+    with subtest("a new machine fetches by itself and fills the maps"):
+        machine.wait_until_succeeds("systemctl is-active geoip-nft-load.service", timeout=60)
         assert_loaded("1.0.0.0/8")
         machine.succeed("grep -F 'geoip_nft_ranges{country=\"NO\",family=\"ipv4\"} 1' /var/lib/metrics/geoip-nft.prom")
 

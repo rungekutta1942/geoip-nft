@@ -83,8 +83,19 @@ in
           ""
           cfg.startAt
         ];
-        # A new machine gets its data without waiting for the calendar.
-        OnBootSec = "5min";
+      };
+    };
+
+    # Gives a new machine its data at once. It has to be a timer of its own,
+    # because the random delay of the weekly timer would apply here too.
+    systemd.timers.geoip-nft-first-fetch = {
+      description = "Fetch address ranges by country when there are none yet";
+      wantedBy = [ "timers.target" ];
+      unitConfig.ConditionPathExists = "!/var/lib/geoip-nft/ranges.csv";
+      timerConfig = {
+        OnActiveSec = "10s";
+        AccuracySec = "1s";
+        Unit = "geoip-nft-fetch.service";
       };
     };
   };
