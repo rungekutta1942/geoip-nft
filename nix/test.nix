@@ -114,6 +114,13 @@ testers.runNixOSTest {
         assert_loaded("1.0.0.0/9")
         machine.succeed("systemctl start geoip-nft-fetch.service")
 
+    with subtest("a ruleset without the maps fails the load, not the fetch"):
+        machine.succeed("nft delete table inet filter")
+        machine.succeed("systemctl start geoip-nft-fetch.service")
+        machine.succeed("systemctl is-failed geoip-nft-load.service")
+        machine.succeed("systemctl restart nftables.service")
+        machine.wait_until_succeeds("nft list map inet filter geoip4 | grep 0x00000242", timeout=20)
+
     with subtest("a failed download is retried"):
         machine.succeed("systemctl stop nginx.service")
         machine.fail("systemctl start geoip-nft-fetch.service")

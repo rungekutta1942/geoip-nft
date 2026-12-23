@@ -10,17 +10,10 @@ The database has errors in it, and a VPN gets around any country block. Use this
 
 ## Installing on Debian
 
-Any distribution with systemd should work the same way. Download the archive for your machine (`amd64` or `arm64`) and `SHA256SUMS` from the [releases page](https://github.com/rungekutta1942/geoip-nft/releases), then install the files:
+Download the package for your machine (`amd64` or `arm64`) from the [releases page](https://github.com/rungekutta1942/geoip-nft/releases) and install it:
 
 ```sh
-sha256sum --check --ignore-missing SHA256SUMS
-tar -xzf geoip-nft-linux-amd64.tar.gz
-cd geoip-nft-linux-amd64
-sudo install -m 755 geoip-nft /usr/local/bin/geoip-nft
-sudo install -m 644 example.toml /etc/geoip-nft.toml
-sudo install -m 644 systemd/* /etc/systemd/system/
-geoip-nft defines | sudo tee /etc/geoip-nft-defines.nft >/dev/null
-sudo systemctl daemon-reload
+sudo apt install ./geoip-nft_*_amd64.deb
 ```
 
 Edit `/etc/geoip-nft.toml` and set `countries` to every country your rules will mention. `geoip-nft countries` prints the codes, and `geoip-nft check` tells you if the file has a mistake.
@@ -48,7 +41,24 @@ sudo journalctl -u geoip-nft-fetch -u geoip-nft-load -n 20
 sudo nft list map inet filter geoip4 | head
 ```
 
-To upgrade, install the files from the new archive in the same way, but skip `example.toml` because it would overwrite your configuration. Finish with `sudo systemctl restart geoip-nft-load.service`.
+To upgrade, install the newer package in the same way. If apt asks about `/etc/geoip-nft.toml`, answer `N` to keep your version.
+
+## Installing on other distributions
+
+You need systemd and nftables. Download the archive for your machine and `SHA256SUMS` from the [releases page](https://github.com/rungekutta1942/geoip-nft/releases), then install the files and continue as on Debian:
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+tar -xzf geoip-nft-linux-amd64.tar.gz
+cd geoip-nft-linux-amd64
+sudo install -m 755 geoip-nft /usr/local/bin/geoip-nft
+sudo install -m 644 example.toml /etc/geoip-nft.toml
+sudo install -m 644 geoip-nft-defines.nft /etc/geoip-nft-defines.nft
+sudo install -m 644 systemd/* /etc/systemd/system/
+sudo systemctl daemon-reload
+```
+
+To upgrade, do the same but skip `example.toml`, because it would overwrite your configuration. Finish with `sudo systemctl restart geoip-nft-load.service`.
 
 ## Installing on NixOS
 
@@ -123,7 +133,7 @@ geoip-nft check
 sudo systemctl restart geoip-nft-load.service
 ```
 
-Adding a country needs no new download, because `ranges.csv` holds the whole world. If you assign your own number to a country under `[marks]`, run the `geoip-nft defines` command from the installation again and reload the ruleset.
+Adding a country needs no new download, because `ranges.csv` holds the whole world. If you assign your own number to a country under `[marks]`, write the names again with `geoip-nft defines | sudo tee /etc/geoip-nft-defines.nft` and reload the ruleset.
 
 ## When a fetch is refused
 

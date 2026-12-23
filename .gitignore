@@ -1,4 +1,10 @@
 /geoip-nft
 /dist/
+/debian/*
+!/debian/control
+!/debian/copyright
+!/debian/geoip-nft.postrm
+!/debian/rules
+!/debian/source
 /result
 /result-*

@@ -1,0 +1,34 @@
+#!/usr/bin/make -f
+# Packs the files that contrib/release.sh has built. It is not meant to be run
+# by itself.
+
+export DEB_RULES_REQUIRES_ROOT = no
+
+built = dist/geoip-nft-linux-$(DEB_HOST_ARCH)
+root = debian/geoip-nft
+
+%:
+	dh $@
+
+override_dh_auto_configure override_dh_auto_build override_dh_auto_test override_dh_auto_clean:
+# The binary is static and already stripped. Skipping these also means that no
+# tools for the other architecture are needed.
+override_dh_strip override_dh_dwz override_dh_shlibdeps override_dh_makeshlibs:
+
+override_dh_auto_install:
+	install -Dm755 $(built)/geoip-nft $(root)/usr/bin/geoip-nft
+	install -Dm644 $(built)/example.toml $(root)/etc/geoip-nft.toml
+	install -Dm644 $(built)/geoip-nft-defines.nft $(root)/etc/geoip-nft-defines.nft
+	install -Dm644 -t $(root)/usr/lib/systemd/system $(built)/systemd/*
+	sed -i s,/usr/local/bin/,/usr/bin/, $(root)/usr/lib/systemd/system/*.service
+
+# The services need maps in the ruleset, so the administrator turns them on. An
+# upgrade restarts the ones that are turned on.
+override_dh_installsystemd:
+	dh_installsystemd --no-enable
+
+override_dh_installdocs:
+	dh_installdocs README.md
+
+override_dh_builddeb:
+	dh_builddeb --destdir=dist -- -Zxz

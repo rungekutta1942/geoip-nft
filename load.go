@@ -38,7 +38,7 @@ func load(ctx context.Context, c *Config, dryRun bool, stdout, stderr io.Writer)
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("nft: %w", err)
+		return fmt.Errorf("nft: %w; does table %s %s in the ruleset declare the maps?", err, c.Nftables.Family, c.Nftables.Table)
 	}
 	fmt.Fprintf(stdout, "loaded %d ranges for %s, data of %s\n",
 		len(loaded), strings.Join(c.Countries, " "), fetched.Format(time.DateOnly))

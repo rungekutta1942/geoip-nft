@@ -1,0 +1,18 @@
+Source: geoip-nft
+Section: net
+Priority: optional
+Maintainer: rungekutta1942 <79603449+rungekutta1942@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+Homepage: https://github.com/rungekutta1942/geoip-nft
+
+Package: geoip-nft
+Architecture: amd64 arm64
+Depends: ca-certificates, nftables, ${misc:Depends}
+Description: country maps for nftables
+ Fills nftables maps with the address ranges of chosen countries, so that a
+ ruleset can block or allow traffic by country. The ranges come from the free
+ IP to Country Lite database of DB-IP and are updated by a systemd timer.
+ .
+ The rules that use the maps are up to the administrator.

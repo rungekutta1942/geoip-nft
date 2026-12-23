@@ -8,6 +8,9 @@ PartOf=nftables.service
 ReloadPropagatedFrom=nftables.service
 # There is nothing to load before the first fetch.
 ConditionPathExists=/var/lib/geoip-nft/ranges.csv
+# Every reload of the ruleset needs a load. The default limit would leave the
+# maps empty after a few reloads in a row.
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
@@ -42,4 +45,5 @@ SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
 
 [Install]
-WantedBy=multi-user.target
+# With nftables.service, a restart of it also starts this service after a failure.
+WantedBy=multi-user.target nftables.service

@@ -57,15 +57,18 @@ in
 
     systemd.services.geoip-nft-fetch.serviceConfig.ExecStartPost = [
       "" # Replace the path that only exists on other distributions.
-      "+${config.systemd.package}/bin/systemctl restart geoip-nft-load.service"
+      "+-${config.systemd.package}/bin/systemctl restart geoip-nft-load.service"
     ];
     systemd.services.geoip-nft-accept-change.serviceConfig.ExecStartPost = [
       ""
-      "+${config.systemd.package}/bin/systemctl restart geoip-nft-load.service"
+      "+-${config.systemd.package}/bin/systemctl restart geoip-nft-load.service"
     ];
 
     systemd.services.geoip-nft-load = {
-      wantedBy = [ "multi-user.target" ];
+      wantedBy = [
+        "multi-user.target"
+        "nftables.service"
+      ];
       path = [ pkgs.nftables ];
       restartTriggers = [ configFile ];
       serviceConfig.ReadWritePaths = lib.optional (cfg.settings ? metrics_file) (

@@ -7,8 +7,10 @@ After=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/geoip-nft fetch
-# "+" runs this step as root. The service itself has no privileges.
-ExecStartPost=+/bin/systemctl restart geoip-nft-load.service
+# "+" runs this step as root, because the service itself has no privileges. "-"
+# ignores a failure: it shows on the other service, and a new download would not
+# help.
+ExecStartPost=+-/bin/systemctl restart geoip-nft-load.service
 # Retry a failed download, but not rejected data (status 3): the same file would
 # be downloaded and rejected again.
 Restart=on-failure
