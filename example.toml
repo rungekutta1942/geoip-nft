@@ -2,7 +2,9 @@
 # A commented line shows the default.
 
 # The countries to put in the maps, as ISO 3166 two-letter codes. The
-# command "geoip-nft countries" lists them all.
+# command "geoip-nft countries" lists them all. No other country is loaded, so
+# include every one that your rules use, and load again after a change:
+# systemctl restart geoip-nft-load.service
 countries = ["AQ", "NO"]
 
 # source = "dbip-lite"

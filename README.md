@@ -2,7 +2,9 @@
 
 Fills nftables maps with the address ranges of the countries you pick, so that your ruleset can block or allow traffic by country. The ranges come from [IP to Country Lite](https://db-ip.com/db/download/ip-to-country-lite), a free database that DB-IP publishes every month.
 
-`geoip-nft fetch` downloads the database, checks it and saves it as `/var/lib/geoip-nft/ranges.csv`. `geoip-nft load` reads that file and puts your countries into two maps in the running firewall, one for IPv4 and one for IPv6. Both are systemd services, and the first runs weekly, the second after each fetch, at boot and whenever `nftables.service` is reloaded.
+`geoip-nft fetch` downloads the database, checks it and saves the ranges of every country in `/var/lib/geoip-nft/ranges.csv`. `geoip-nft load` reads that file and puts only the countries from your configuration into two maps in the running firewall, one for IPv4 and one for IPv6. The whole database has several hundred thousand ranges, and loading them all would cost kernel memory and time for countries that no rule uses.
+
+Both are systemd services that run at low priority. The fetch is weekly, and the load runs after each fetch, at boot and whenever `nftables.service` is reloaded.
 
 You write the rules that use the maps, so you need a ruleset of your own that `nftables.service` loads. ufw and firewalld generate their rules themselves and won't work with this.
 
@@ -128,14 +130,14 @@ After loading a ruleset by hand with `nft -f`, run `sudo systemctl restart geoip
 
 ## Changing the configuration
 
-The configuration is in `/etc/geoip-nft.toml`, and [`example.toml`](example.toml) lists every setting with its default. Check your changes and load them:
+The configuration is in `/etc/geoip-nft.toml`, and [`example.toml`](example.toml) lists every setting with its default. The maps only hold the countries you have listed there, so after adding one you have to load again:
 
 ```sh
 geoip-nft check
 sudo systemctl restart geoip-nft-load.service
 ```
 
-Adding a country needs no new download, because `ranges.csv` holds the whole world. If you assign your own number to a country under `[marks]`, write the names again with `geoip-nft defines | sudo tee /etc/geoip-nft-defines.nft` and reload the ruleset.
+You don't need a new fetch, because `ranges.csv` already has every country, and so does the file with the names. If you assign your own number to a country under `[marks]`, write the names again with `geoip-nft defines | sudo tee /etc/geoip-nft-defines.nft` and reload the ruleset.
 
 ## When a fetch is refused
 

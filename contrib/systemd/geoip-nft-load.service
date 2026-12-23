@@ -17,6 +17,7 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/local/bin/geoip-nft load
 ExecReload=/usr/local/bin/geoip-nft load
+Nice=10
 
 # To use metrics_file, add its directory with "systemctl edit". This one is the
 # default of node_exporter on Debian:

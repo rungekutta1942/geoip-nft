@@ -128,6 +128,7 @@ testers.runNixOSTest {
 
     machine.succeed("systemctl restart geoip-nft-load.service")
     for unit in ["geoip-nft-fetch", "geoip-nft-load"]:
+        machine.succeed(f"systemctl show -p Nice --value {unit}.service | grep -x 10")
         print(machine.succeed(f"systemd-analyze security --no-pager {unit}.service | tail -1"))
   '';
 }
