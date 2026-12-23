@@ -1,7 +1,8 @@
 # Configuration of geoip-nft. Install it as /etc/geoip-nft.toml.
 # A commented line shows the default.
 
-# The countries to put in the maps, as ISO 3166 two-letter codes.
+# The countries to put in the maps, as ISO 3166 two-letter codes. The
+# command "geoip-nft countries" lists them all.
 countries = ["AQ", "NO"]
 
 # source = "dbip-lite"

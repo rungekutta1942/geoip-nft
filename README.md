@@ -108,7 +108,7 @@ networking.nftables.ruleset = ''
 
 ## Configuration
 
-See [`example.toml`](example.toml) for every setting and its default. After a change, run `geoip-nft check` and `systemctl restart geoip-nft-load.service`. A new country needs no new download. If you changed the countries or their numbers, also write the file with the country names again, and test the ruleset with `nft -c -f /etc/nftables.conf` before you load it.
+See [`example.toml`](example.toml) for every setting and its default. `geoip-nft countries` lists every country that you can choose, with its code, number and name. After a change, run `geoip-nft check` and `systemctl restart geoip-nft-load.service`. A new country needs no new download. If you changed the countries or their numbers, also write the file with the country names again, and test the ruleset with `nft -c -f /etc/nftables.conf` before you load it.
 
 ## When a change is refused
 

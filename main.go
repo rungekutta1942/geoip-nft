@@ -23,11 +23,12 @@ var version = "dev"
 const usage = `usage: geoip-nft <command> [flags]
 
 commands:
-  fetch    download and check the address ranges (no privileges needed)
-  load     load the ranges into nftables (needs CAP_NET_ADMIN)
-  defines  print an nftables define for each configured country
-  check    check the configuration file
-  version  print the version
+  fetch      download and check the address ranges (no privileges needed)
+  load       load the ranges into nftables (needs CAP_NET_ADMIN)
+  defines    print an nftables define for each configured country
+  check      check the configuration file
+  countries  list every country: code, number and name
+  version    print the version
 
 Run "geoip-nft <command> -h" for the flags of a command.
 `
@@ -77,6 +78,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		command = func(c *Config) error { return writeDefines(stdout, c) }
 	case "check":
 		command = func(*Config) error { return nil }
+	case "countries":
+		if err := writeCountries(stdout); err != nil {
+			fmt.Fprintf(stderr, "geoip-nft countries: %v\n", err)
+			return exitFailure
+		}
+		return 0
 	case "version":
 		fmt.Fprintln(stdout, version)
 		return 0

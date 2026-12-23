@@ -103,6 +103,14 @@ func TestDefines(t *testing.T) {
 	}
 }
 
+func TestCountriesNeedsNoConfig(t *testing.T) {
+	var out bytes.Buffer
+	status := run(context.Background(), []string{"countries"}, &out, &out)
+	if status != 0 || !strings.Contains(out.String(), "NO  578  Norway\n") || !strings.Contains(out.String(), "AQ   10  Antarctica\n") {
+		t.Errorf("status %d: %s", status, out.String())
+	}
+}
+
 func TestFetchRejectsBadData(t *testing.T) {
 	const aa = "1.0.0.0,1.255.255.255,AA"
 	for name, line := range map[string]string{
