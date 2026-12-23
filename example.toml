@@ -6,6 +6,9 @@
 countries = ["AQ", "NO"]
 
 # source = "dbip-lite"
+
+# Holds ranges.csv, which fetch writes and load reads. The systemd units name this
+# directory too, so change them as well if you change it.
 # state_dir = "/var/lib/geoip-nft"
 
 # Optional, for monitoring with Prometheus: a file with numbers about the loaded
