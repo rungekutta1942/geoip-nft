@@ -2,7 +2,7 @@
 
 buildGoModule (finalAttrs: {
   pname = "geoip-nft";
-  version = "0.1.0-rc3";
+  version = "0.1.0";
 
   src = lib.fileset.toSource {
     root = ../.;
