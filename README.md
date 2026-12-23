@@ -18,7 +18,7 @@ The two run as separate services. `load` writes the nftables commands itself, fr
 - a line is not two addresses and a country code, or ranges overlap
 - any address, IPv4 or IPv6, is missing from the list
 - a country in your configuration has no addresses
-- a country in your configuration gained or lost more than 20% of its addresses since the last fetch
+- a country in your configuration gained or lost more than 20% of its addresses since the last fetch; small changes, such as fewer than 65,536 IPv4 addresses, are always accepted
 
 ## The ruleset
 
@@ -50,13 +50,15 @@ The maps are empty until the first `load`, and a packet from an address that is 
 
 ### Debian and other distributions with systemd
 
-Download the binary for your machine and `SHA256SUMS` from the releases page, then:
+Download the archive for your machine (`amd64` or `arm64`) and `SHA256SUMS` from the [releases page](https://github.com/rungekutta1942/geoip-nft/releases), then:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
-sudo install -m 755 geoip-nft-linux-amd64 /usr/local/bin/geoip-nft
+tar -xzf geoip-nft-linux-amd64.tar.gz
+cd geoip-nft-linux-amd64
+sudo install -m 755 geoip-nft /usr/local/bin/geoip-nft
 sudo install -m 644 example.toml /etc/geoip-nft.toml     # then set your countries
-sudo install -m 644 contrib/systemd/* /etc/systemd/system/
+sudo install -m 644 systemd/* /etc/systemd/system/
 geoip-nft check
 
 sudo systemctl daemon-reload
@@ -109,6 +111,13 @@ With `metrics_file` set, each load writes a file for node_exporter's textfile co
 | `geoip_nft_fetched_timestamp_seconds` | when the loaded data was fetched |
 | `geoip_nft_ranges{country,family}` | ranges in the map |
 | `geoip_nft_size{country,family}` | addresses (IPv4) or /48 networks (IPv6) in the map |
+
+`load` can write only where its service allows it. On NixOS the module takes care of that. Elsewhere, run `sudo systemctl edit geoip-nft-load.service` and add the directory of `metrics_file`, which must exist:
+
+```ini
+[Service]
+ReadWritePaths=/var/lib/prometheus/node-exporter
+```
 
 A refused or failed fetch leaves the timestamp as it was, so one alert on its age covers both.
 
