@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"time"
@@ -133,7 +134,7 @@ func fetch(ctx context.Context, c *Config, opts fetchOptions, stdout io.Writer) 
 		return rejectedError{err}
 	}
 
-	old, err := readList(c.rangesFile())
+	old, _, err := readList(c.rangesFile())
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		fmt.Fprintln(stdout, "no earlier data to compare with")
@@ -142,7 +143,7 @@ func fetch(ctx context.Context, c *Config, opts fetchOptions, stdout io.Writer) 
 		// replacement.
 		fmt.Fprintf(stdout, "the earlier data is not usable and is replaced: %v\n", err)
 	default:
-		if err := checkChange(old.Ranges, ranges, c.Countries, c.Limits); err != nil {
+		if err := checkChange(old, ranges, c.Countries, c.Limits); err != nil {
 			if !opts.acceptChange {
 				return rejectedError{fmt.Errorf("%w\nthe earlier data stays in use; to accept the change, run fetch with -accept-change", err)}
 			}
@@ -150,7 +151,7 @@ func fetch(ctx context.Context, c *Config, opts fetchOptions, stdout io.Writer) 
 		}
 	}
 
-	if err := writeList(c.rangesFile(), &List{Source: from, Fetched: opts.now, Ranges: ranges}); err != nil {
+	if err := writeList(c.rangesFile(), from, ranges); err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "%d ranges from %s\n", len(ranges), from)
@@ -181,11 +182,11 @@ func checkChange(before, after []Range, countries []string, l Limits) error {
 			if is4 {
 				floor = l.MinChangeIPv4
 			}
-			change := new[k] - old[k]
+			change := math.Abs(new[k] - old[k])
 			// A country that had no addresses has no percentage. It is new to
 			// the data, and the floor alone decides.
-			over := old[k] == 0 || max(change, -change)*100 > l.MaxChangePercent*old[k]
-			if max(change, -change) > floor && over {
+			over := old[k] == 0 || change*100 > l.MaxChangePercent*old[k]
+			if change > floor && over {
 				errs = append(errs, fmt.Errorf("%s %s went from %.0f to %.0f %s, more than the limit of %g%%",
 					cc, k.family(), old[k], new[k], k.unit(), l.MaxChangePercent))
 			}

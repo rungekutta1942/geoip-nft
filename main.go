@@ -14,11 +14,20 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"syscall"
 	"time"
 )
 
-var version = "dev"
+// version is set by the linker when a package is built.
+var version string
+
+func init() {
+	// Go records the version of a program that "go install" built.
+	if info, ok := debug.ReadBuildInfo(); ok && version == "" {
+		version = info.Main.Version
+	}
+}
 
 const usage = `usage: geoip-nft <command> [flags]
 

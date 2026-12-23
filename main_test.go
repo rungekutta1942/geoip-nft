@@ -229,7 +229,7 @@ func TestFetchReplacesUnusableFile(t *testing.T) {
 	if status, out := s.fetch(t, world); status != 0 {
 		t.Fatalf("status %d: %s", status, out)
 	}
-	if !strings.HasPrefix(s.stored(t), fileHeader) {
+	if !strings.Contains(s.stored(t), "1.0.0.0,1.255.255.255,AA\n") {
 		t.Error("the damaged file was kept")
 	}
 }
@@ -287,6 +287,25 @@ func TestSelectRangesJoinsNeighbours(t *testing.T) {
 	got := selectRanges(ranges, map[string]uint32{"AA": 1}, true)
 	if len(got) != 2 || got[0].End.String() != "1.0.1.255" || got[1].Start.String() != "1.0.4.0" {
 		t.Errorf("%v", got)
+	}
+}
+
+func TestSize(t *testing.T) {
+	for line, want := range map[string]float64{
+		"0.0.0.0,255.255.255.255,AA":                               1 << 32,
+		"1.2.3.4,1.2.3.4,AA":                                       1,
+		"::,ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff,AA":            1 << 48,
+		"2001:db8::,2001:db8:ffff:ffff:ffff:ffff:ffff:ffff,AA":     1 << 16,
+		"2001:db8::,2001:db8::7fff:ffff:ffff:ffff,AA":              1.0 / (1 << 17),
+		"2001:db8::8000:0:0:0,2001:db8:0:1:7fff:ffff:ffff:ffff,AA": 1.0 / (1 << 16),
+	} {
+		ranges, err := parseRanges(strings.NewReader(line))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := ranges[0].size(); got != want {
+			t.Errorf("%s: %g, want %g", line, got, want)
+		}
 	}
 }
 

@@ -12,15 +12,15 @@ import (
 )
 
 func load(ctx context.Context, c *Config, dryRun bool, stdout, stderr io.Writer) error {
-	list, err := readList(c.rangesFile())
+	ranges, fetched, err := readList(c.rangesFile())
 	if err != nil {
 		return err
 	}
-	if err := checkPresent(list.Ranges, c.Countries); err != nil {
+	if err := checkPresent(ranges, c.Countries); err != nil {
 		return rejectedError{err}
 	}
 	var script bytes.Buffer
-	loaded, err := writeScript(&script, c, list.Ranges)
+	loaded, err := writeScript(&script, c, ranges)
 	if err != nil {
 		return err
 	}
@@ -39,10 +39,10 @@ func load(ctx context.Context, c *Config, dryRun bool, stdout, stderr io.Writer)
 		return fmt.Errorf("nft: %w", err)
 	}
 	fmt.Fprintf(stdout, "loaded %d ranges for %s, data of %s\n",
-		len(loaded), strings.Join(c.Countries, " "), list.Fetched.Format(time.DateOnly))
+		len(loaded), strings.Join(c.Countries, " "), fetched.Format(time.DateOnly))
 
 	if c.MetricsFile != "" {
-		if err := writeMetrics(c, list, loaded); err != nil {
+		if err := writeMetrics(c, fetched, loaded); err != nil {
 			return fmt.Errorf("the maps are loaded, but not the metrics: %w", err)
 		}
 	}
@@ -125,15 +125,15 @@ func selectRanges(ranges []Range, wanted map[string]uint32, is4 bool) []Range {
 	return out
 }
 
-func writeMetrics(c *Config, list *List, loaded []Range) error {
+func writeMetrics(c *Config, fetched time.Time, loaded []Range) error {
 	counts := map[sizeKey]int{}
 	for _, r := range loaded {
 		counts[sizeKey{r.Country, r.Start.Is4()}]++
 	}
 	totals := sizes(loaded)
-	return replaceFile(c.MetricsFile, func(w io.Writer) error {
+	return replaceFile(c.MetricsFile, func(w io.Writer) {
 		fmt.Fprintf(w, "# HELP geoip_nft_fetched_timestamp_seconds When the loaded data was fetched.\n"+
-			"# TYPE geoip_nft_fetched_timestamp_seconds gauge\ngeoip_nft_fetched_timestamp_seconds %d\n", list.Fetched.Unix())
+			"# TYPE geoip_nft_fetched_timestamp_seconds gauge\ngeoip_nft_fetched_timestamp_seconds %d\n", fetched.Unix())
 		perCountry := func(name, help string, value func(sizeKey) float64) {
 			fmt.Fprintf(w, "# HELP %s %s\n# TYPE %s gauge\n", name, help, name)
 			for _, cc := range c.Countries {
@@ -145,6 +145,5 @@ func writeMetrics(c *Config, list *List, loaded []Range) error {
 		}
 		perCountry("geoip_nft_ranges", "Ranges in the nftables map.", func(k sizeKey) float64 { return float64(counts[k]) })
 		perCountry("geoip_nft_size", "Addresses (IPv4) or /48 networks (IPv6) in the nftables map.", func(k sizeKey) float64 { return totals[k] })
-		return nil
 	})
 }
