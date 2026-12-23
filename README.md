@@ -1,17 +1,25 @@
 # geoip-nft
 
-Keeps nftables maps from address to country up to date, so that a ruleset can match on the country of a packet. The data is the free [IP to Country Lite](https://db-ip.com/db/download/ip-to-country-lite) database of DB-IP.
+Lets an nftables ruleset match on the country of a packet. It works in two steps:
 
-The tool only fills the maps. What happens to a country is up to your ruleset.
+1. **`geoip-nft fetch`** downloads the list of addresses by country from DB-IP, checks it, and stores it in a local file.
+2. **`geoip-nft load`** reads that file and puts the countries you chose into two maps in the running firewall, one for IPv4 and one for IPv6.
+
+Your ruleset declares the maps, which start out empty, and decides what happens to each country. The tool only fills them. An update replaces what is in the maps while the firewall runs, without a reload of the ruleset.
+
+The data is the free [IP to Country Lite](https://db-ip.com/db/download/ip-to-country-lite) database of DB-IP, which has a new version every month.
 
 ## How it works
 
-| Command | Needs | Does |
+| | `fetch` | `load` |
 |---|---|---|
-| `geoip-nft fetch` | internet access, no privileges | downloads the data, checks it and stores it as `ranges.csv` |
-| `geoip-nft load` | `CAP_NET_ADMIN`, no internet access | checks `ranges.csv` again and replaces the content of the maps in one transaction |
+| Runs | every week | after each fetch, at boot, and when the ruleset is loaded again |
+| Reads | the DB-IP download | `/var/lib/geoip-nft/ranges.csv` |
+| Writes | `/var/lib/geoip-nft/ranges.csv`, with every country | the nftables maps, with the countries in your configuration |
+| Internet access | yes | no |
+| Privileges | none | `CAP_NET_ADMIN`, to change the firewall |
 
-The two run as separate services. `load` writes the nftables commands itself, from parsed addresses and numbers, so neither a bad download nor a compromised `fetch` can add a rule to the firewall. The worst that either can do is to put addresses in the wrong country.
+The two are separate services, so that the part that talks to the internet cannot change the firewall. `load` checks the file again and replaces the maps in one transaction, so they are never half filled. It writes the nftables commands itself, from parsed addresses and numbers, so neither a bad download nor a compromised `fetch` can add a rule to the firewall. The worst that either can do is to put addresses in the wrong country.
 
 `fetch` refuses the new data, and keeps the old, when:
 
@@ -122,9 +130,11 @@ If the change is real, accept it with `systemctl start geoip-nft-accept-change.s
 
 Large changes do happen, mostly in IPv6 and in countries with few addresses. The floors `min_change_ipv4` and `min_change_ipv6` keep small countries from tripping the limit.
 
-## Monitoring
+## Monitoring with Prometheus (optional)
 
-With `metrics_file` set, each load writes a file for node_exporter's textfile collector:
+The tool works without this section. It is for those who use [Prometheus](https://prometheus.io) and want an alert when the data gets old, because the firewall keeps working on old data without any other sign than a failed service.
+
+Set `metrics_file`, and each load writes the numbers below to that file. [node_exporter](https://github.com/prometheus/node_exporter), the usual Prometheus agent on a Linux machine, publishes every `.prom` file in one directory, so put the file there. The examples use `/var/lib/prometheus/node-exporter`, which is the directory of the Debian package `prometheus-node-exporter`. For another installation, look at its `--collector.textfile.directory` option.
 
 | Metric | Meaning |
 |---|---|

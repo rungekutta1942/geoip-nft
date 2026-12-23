@@ -8,7 +8,9 @@ countries = ["AQ", "NO"]
 # source = "dbip-lite"
 # state_dir = "/var/lib/geoip-nft"
 
-# Written after each load, for node_exporter's textfile collector. Off by default.
+# Optional, for monitoring with Prometheus: a file with numbers about the loaded
+# data, written after each load for node_exporter to publish. Off by default.
+# The directory must be the one that node_exporter reads; this is Debian's.
 # metrics_file = "/var/lib/prometheus/node-exporter/geoip-nft.prom"
 
 # New data is refused when a listed country gains or loses more than this share
