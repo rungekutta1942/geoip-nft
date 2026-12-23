@@ -8,7 +8,11 @@ Both are systemd services that run at low priority. The fetch is weekly, and the
 
 You write the rules that use the maps, so you need a ruleset of your own that `nftables.service` loads. ufw and firewalld generate their rules themselves and won't work with this.
 
-The database has errors in it, and a VPN gets around any country block. Use this to cut down on unwanted traffic and keep your other protection in place.
+## Limits of the data
+
+Which country an address belongs to is decided entirely by DB-IP. `geoip-nft` loads their ranges unchanged and has no way of telling whether one is wrong. DB-IP describes the free database as a subset of their commercial one, with reduced coverage and accuracy, so expect some addresses to be missing or listed under the wrong country. Your rules will then block visitors you meant to allow, or let in some you meant to block.
+
+A VPN also gets around any country block. Use this to cut down on unwanted traffic and keep your other protection in place.
 
 ## Installing on Debian
 
