@@ -43,6 +43,8 @@ sudo nft list map inet filter geoip4 | head
 
 To upgrade, install the newer package in the same way. If apt asks about `/etc/geoip-nft.toml`, answer `N` to keep your version.
 
+Before you remove the package, take the `include` line and the rules that use the country names out of `/etc/nftables.conf`. `apt purge` deletes the file with the names, and without it your firewall would not load at the next boot.
+
 ## Installing on other distributions
 
 You need systemd and nftables. Download the archive for your machine and `SHA256SUMS` from the [releases page](https://github.com/rungekutta1942/geoip-nft/releases), then install the files and continue as on Debian:
