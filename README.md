@@ -30,15 +30,79 @@ Both are the same program, run as two services with different rights. The one th
 - a country in your configuration has no addresses
 - a country in your configuration gained or lost more than 20% of its addresses since the last fetch; small changes, such as fewer than 65,536 IPv4 addresses, are always accepted
 
-## The ruleset
+## Install
 
-In the maps, a country is its ISO 3166 number. `geoip-nft defines` prints a name for the number of each country in your configuration, so that your rules can use `$NO` instead of 578:
+### Debian and other distributions with systemd
 
-```sh
-geoip-nft defines | sudo tee /etc/geoip-nft-defines.nft
+1. Download the archive for your machine (`amd64` or `arm64`) and `SHA256SUMS` from the [releases page](https://github.com/rungekutta1942/geoip-nft/releases). Check it and install the files:
+
+   ```sh
+   sha256sum --check --ignore-missing SHA256SUMS
+   tar -xzf geoip-nft-linux-amd64.tar.gz
+   cd geoip-nft-linux-amd64
+   sudo install -m 755 geoip-nft /usr/local/bin/geoip-nft
+   sudo install -m 644 example.toml /etc/geoip-nft.toml
+   sudo install -m 644 systemd/* /etc/systemd/system/
+   sudo systemctl daemon-reload
+   ```
+
+2. Set your countries in `/etc/geoip-nft.toml`, and check the file:
+
+   ```sh
+   geoip-nft check
+   ```
+
+3. Write the file with the country names. The services do not do this. Repeat it only when you change the countries or their numbers:
+
+   ```sh
+   geoip-nft defines | sudo tee /etc/geoip-nft-defines.nft
+   ```
+
+4. Add the maps and your rules to `/etc/nftables.conf`, as shown under [The ruleset](#the-ruleset). Test it, then load it:
+
+   ```sh
+   sudo nft -c -f /etc/nftables.conf
+   sudo systemctl enable nftables.service
+   sudo systemctl reload-or-restart nftables.service
+   ```
+
+5. Start the services. The first fetch also fills the maps:
+
+   ```sh
+   sudo systemctl enable geoip-nft-load.service
+   sudo systemctl enable --now geoip-nft-fetch.timer
+   sudo systemctl start geoip-nft-fetch.service
+   ```
+
+The ruleset must be loaded by `nftables.service`. A restart or reload of that service empties the maps, and `geoip-nft-load.service` then fills them again. After `nft -f` by hand, run `systemctl restart geoip-nft-load.service` yourself.
+
+### NixOS
+
+```nix
+{
+  inputs.geoip-nft.url = "github:rungekutta1942/geoip-nft/v0.1.0";
+
+  # In the configuration of the machine:
+  imports = [ inputs.geoip-nft.nixosModules.default ];
+  services.geoip-nft = {
+    enable = true;
+    settings.countries = [ "AQ" "NO" ];
+  };
+}
 ```
 
-Include that file, declare the maps, and use them where you want:
+`settings` takes everything in `example.toml`. A mistake there fails the build. The file with the country names is `config.services.geoip-nft.definesFile`:
+
+```nix
+networking.nftables.ruleset = ''
+  include "${config.services.geoip-nft.definesFile}"
+  ...
+'';
+```
+
+## The ruleset
+
+In the maps, a country is its ISO 3166 number. The file `/etc/geoip-nft-defines.nft` gives each number a name, so that your rules can say `$NO` and not 578. Include it, declare the maps, and use them where you want:
 
 ```
 include "/etc/geoip-nft-defines.nft"
@@ -68,54 +132,6 @@ The maps are empty until the first `load`, and a packet from an address that is 
 
 A country that is not in your configuration has no name. If a rule uses it anyway, nft refuses the ruleset, instead of loading a rule that can never match.
 
-## Install
-
-### Debian and other distributions with systemd
-
-Download the archive for your machine (`amd64` or `arm64`) and `SHA256SUMS` from the [releases page](https://github.com/rungekutta1942/geoip-nft/releases), then:
-
-```sh
-sha256sum --check --ignore-missing SHA256SUMS
-tar -xzf geoip-nft-linux-amd64.tar.gz
-cd geoip-nft-linux-amd64
-sudo install -m 755 geoip-nft /usr/local/bin/geoip-nft
-sudo install -m 644 example.toml /etc/geoip-nft.toml     # then set your countries
-sudo install -m 644 systemd/* /etc/systemd/system/
-geoip-nft check
-geoip-nft defines | sudo tee /etc/geoip-nft-defines.nft  # then include it in your ruleset
-
-sudo systemctl daemon-reload
-sudo systemctl enable geoip-nft-load.service
-sudo systemctl enable --now geoip-nft-fetch.timer
-sudo systemctl start geoip-nft-fetch.service
-```
-
-The ruleset must be loaded by `nftables.service`. A restart or reload of that service empties the maps, and `geoip-nft-load.service` then fills them again. After `nft -f` by hand, run `systemctl restart geoip-nft-load.service` yourself.
-
-### NixOS
-
-```nix
-{
-  inputs.geoip-nft.url = "github:rungekutta1942/geoip-nft/v0.1.0";
-
-  # In the configuration of the machine:
-  imports = [ inputs.geoip-nft.nixosModules.default ];
-  services.geoip-nft = {
-    enable = true;
-    settings.countries = [ "AQ" "NO" ];
-  };
-}
-```
-
-`settings` takes everything in `example.toml`. A mistake there fails the build. The file with the country names is `config.services.geoip-nft.definesFile`:
-
-```nix
-networking.nftables.ruleset = ''
-  include "${config.services.geoip-nft.definesFile}"
-  ...
-'';
-```
-
 ## Configuration
 
 The configuration file is `/etc/geoip-nft.toml`. On NixOS the module writes it from `settings`. The only setting that you must choose is the list of countries:
@@ -126,7 +142,7 @@ countries = ["AQ", "NO"]
 
 See [`example.toml`](example.toml) for every setting and its default. To use another file, give its path with `-config`, for example `geoip-nft check -config test.toml`.
 
-`geoip-nft countries` lists every country that you can choose, with its code, number and name. After a change, run `geoip-nft check` and `systemctl restart geoip-nft-load.service`. A new country needs no new download. If you changed the countries or their numbers, also write the file with the country names again, and test the ruleset with `nft -c -f /etc/nftables.conf` before you load it.
+`geoip-nft countries` lists every country that you can choose, with its code, number and name. After a change, run `geoip-nft check` and `systemctl restart geoip-nft-load.service`. A new country needs no new download. If you changed the countries or their numbers, do step 3 of the installation again, and test the ruleset with `sudo nft -c -f /etc/nftables.conf`. On NixOS a rebuild does all of this.
 
 ## When a change is refused
 
