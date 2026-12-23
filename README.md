@@ -1,13 +1,17 @@
 # geoip-nft
 
-Lets an nftables ruleset match on the country of a packet. It works in two steps:
+Lets your nftables firewall match on country, so that you can block or allow traffic by where an address is. It works in two steps:
 
 1. **`geoip-nft fetch`** downloads the list of addresses by country from DB-IP, checks it, and stores it in a local file.
 2. **`geoip-nft load`** reads that file and puts the countries you chose into two maps in the running firewall, one for IPv4 and one for IPv6.
 
-Your ruleset declares the maps, which start out empty, and decides what happens to each country. The tool only fills them. An update replaces what is in the maps while the firewall runs, without a reload of the ruleset.
+Both run as services, so the maps stay up to date without a reload of your ruleset.
 
-The data is the free [IP to Country Lite](https://db-ip.com/db/download/ip-to-country-lite) database of DB-IP, which has a new version every month.
+It is not a firewall by itself. Your ruleset declares the maps and decides what happens to each country. The tool only fills them.
+
+**You need** a Linux machine with systemd, and a firewall that you write yourself as an nftables ruleset, loaded by `nftables.service`. It is not made for ufw or firewalld, which write their own rules.
+
+**What to expect:** the data is the free [IP to Country Lite](https://db-ip.com/db/download/ip-to-country-lite) database of DB-IP, which has a new version every month. Addresses are sometimes listed under the wrong country, and anyone can use a VPN in another one. Blocking by country cuts down on unwanted traffic, but does not replace other protection.
 
 ## How it works
 
@@ -22,13 +26,6 @@ The data is the free [IP to Country Lite](https://db-ip.com/db/download/ip-to-co
 Both are the same program, run as two services with different rights. The one that handles data from the internet cannot change the firewall, and the one that changes the firewall has no internet access. All that passes between them is a list of addresses and country codes.
 
 `load` does not trust that list. It checks every line again and writes the nftables commands itself, so whatever is in the file, it cannot add a rule to your firewall. At worst, addresses end up in the wrong country. The maps are replaced in one transaction, so they are never half filled.
-
-`fetch` refuses the new data, and keeps the old, when:
-
-- a line is not two addresses and a country code, or ranges overlap
-- any address, IPv4 or IPv6, is missing from the list
-- a country in your configuration has no addresses
-- a country in your configuration gained or lost more than 20% of its addresses since the last fetch; small changes, such as fewer than 65,536 IPv4 addresses, are always accepted
 
 ## Install
 
@@ -47,13 +44,13 @@ Both are the same program, run as two services with different rights. The one th
    sudo systemctl daemon-reload
    ```
 
-2. Set your countries in `/etc/geoip-nft.toml`, and check the file:
+2. Set `countries` in `/etc/geoip-nft.toml` to every country that your rules will use. `geoip-nft countries` lists the codes. Then check the file:
 
    ```sh
    geoip-nft check
    ```
 
-3. Add the maps and your rules to `/etc/nftables.conf`, as shown under [The ruleset](#the-ruleset). Test it, then load it:
+3. Add the maps and your rules to `/etc/nftables.conf`, as shown under [The ruleset](#the-ruleset). Make sure that the rules cannot lock you out. Test the file, then load it:
 
    ```sh
    sudo nft -c -f /etc/nftables.conf
@@ -69,24 +66,37 @@ Both are the same program, run as two services with different rights. The one th
    sudo systemctl start geoip-nft-fetch.service
    ```
 
-The ruleset must be loaded by `nftables.service`. A restart or reload of that service empties the maps, and `geoip-nft-load.service` then fills them again. After `nft -f` by hand, run `systemctl restart geoip-nft-load.service` yourself.
+5. See if it worked. The log says how many ranges were loaded, and the map has content:
+
+   ```sh
+   sudo journalctl -u geoip-nft-fetch -u geoip-nft-load -n 20
+   sudo nft list map inet filter geoip4 | head
+   ```
+
+A restart or reload of `nftables.service` empties the maps, and `geoip-nft-load.service` then fills them again. If you load the ruleset with `nft -f` by hand, run `sudo systemctl restart geoip-nft-load.service` afterwards.
+
+**To upgrade,** repeat step 1 without the line that installs `example.toml`, because that would replace your configuration. Then run `sudo systemctl restart geoip-nft-load.service`.
 
 ### NixOS
 
-```nix
-{
-  inputs.geoip-nft.url = "github:rungekutta1942/geoip-nft/v0.1.0";
+Add the flake as an input:
 
-  # In the configuration of the machine:
-  imports = [ inputs.geoip-nft.nixosModules.default ];
-  services.geoip-nft = {
-    enable = true;
-    settings.countries = [ "AQ" "NO" ];
-  };
-}
+```nix
+inputs.geoip-nft.url = "github:rungekutta1942/geoip-nft/v0.1.0";
 ```
 
-`settings` takes everything in `example.toml`. A mistake there fails the build. The file with the country names is `config.services.geoip-nft.definesFile`:
+Then, in the configuration of the machine:
+
+```nix
+imports = [ inputs.geoip-nft.nixosModules.default ];
+
+services.geoip-nft = {
+  enable = true;
+  settings.countries = [ "AQ" "NO" ];
+};
+```
+
+`settings` takes everything in [`example.toml`](example.toml). A mistake there fails the build. Write your rules as shown under [The ruleset](#the-ruleset), but include the file with the country names like this:
 
 ```nix
 networking.nftables.ruleset = ''
@@ -97,7 +107,9 @@ networking.nftables.ruleset = ''
 
 ## The ruleset
 
-In the maps, a country is its ISO 3166 number. The file `/etc/geoip-nft-defines.nft`, which you wrote during the installation, gives the number of every country a name, so that your rules can say `$NO` and not 578. Include it, declare the maps, and use them where you want:
+In the maps, a country is its ISO 3166 number. The file `/etc/geoip-nft-defines.nft`, which you wrote during the installation, gives the number of every country a name, so that your rules can say `$NO` and not 578.
+
+This example drops new connections from two countries. It is not a complete firewall: add the parts to the table and chain that you have.
 
 ```
 include "/etc/geoip-nft-defines.nft"
@@ -123,9 +135,14 @@ table inet filter {
 }
 ```
 
-The maps are empty until the first `load`, and a packet from an address that is not in a map keeps the mark it had. This example therefore lets everything through when there is no data.
+Good to know when you write your rules:
 
-A rule can only match countries that are also under `countries` in the configuration, because no others are in the maps. nft does not warn about a rule for another country.
+- **Table name:** if your table is not `inet filter`, set its name under `[nftables]` in the configuration.
+- **Routers:** traffic to machines behind the firewall passes the `forward` chain, not `input`.
+- **Local addresses:** private networks such as `10.0.0.0/8` belong to no country, so they are never in the maps.
+- **Empty maps:** the maps are empty until `load` has run, also for a moment after each reload of the ruleset. Rules that block countries then let everything through. Rules that allow only some countries then block everyone, so accept what you must not lose, such as your own access, in a rule before them.
+- **Countries must be in the configuration:** a rule for a country that is not under `countries` never matches, and nft does not warn about it.
+- **Packet marks:** the example stores the country in the packet mark. An address that is not in a map keeps the mark it had. If you use marks for something else, such as routing, make sure that the numbers do not clash.
 
 ## Configuration
 
@@ -137,21 +154,31 @@ countries = ["AQ", "NO"]
 
 See [`example.toml`](example.toml) for every setting and its default. To use another file, give its path with `-config`, for example `geoip-nft check -config test.toml`.
 
-`geoip-nft countries` lists every country that you can choose, with its code, number and name. After a change, run `geoip-nft check` and `systemctl restart geoip-nft-load.service`. A new country needs no new download. On NixOS a rebuild does all of this.
+After a change, run these two commands. A new country needs no new download. On NixOS a rebuild does all of this.
+
+```sh
+geoip-nft check
+sudo systemctl restart geoip-nft-load.service
+```
 
 If you set a number yourself under `[marks]`, run the `geoip-nft defines` command from the installation again and reload the ruleset. Nothing else changes that file.
 
-## When a change is refused
+## When new data is refused
 
-The service fails, the old data stays in use, and the log names each country with its old and new size:
+`fetch` refuses the new data when:
+
+- a line is not two addresses and a country code, or ranges overlap
+- any address, IPv4 or IPv6, is missing from the list
+- a country in your configuration has no addresses
+- a country in your configuration gained or lost more than 20% of its addresses since the last fetch; small changes, such as fewer than 65,536 IPv4 addresses, are always accepted
+
+The service then fails, the old data stays in use, and the log says why. For a large change it names each country with its old and new size:
 
 ```
 NO ipv4 went from 16777216 to 8388608 addresses, more than the limit of 20%
 ```
 
-If the change is real, accept it with `systemctl start geoip-nft-accept-change.service`. It downloads the data again and skips only this check.
-
-Large changes do happen, mostly in IPv6 and in countries with few addresses. The floors `min_change_ipv4` and `min_change_ipv6` keep small countries from tripping the limit.
+If you think that such a change is real, accept it with `sudo systemctl start geoip-nft-accept-change.service`. It downloads the data again and skips only this check. You can change the limit under `[limits]`.
 
 ## Monitoring with Prometheus (optional)
 
