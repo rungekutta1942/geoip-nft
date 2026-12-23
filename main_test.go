@@ -96,6 +96,13 @@ add element inet filter geoip6 {
 	}
 }
 
+func TestDefines(t *testing.T) {
+	status, out := newSetup(t, "").run("defines")
+	if status != 0 || out != "define AA = 1\ndefine BB = 2\n" {
+		t.Errorf("status %d: %s", status, out)
+	}
+}
+
 func TestFetchRejectsBadData(t *testing.T) {
 	const aa = "1.0.0.0,1.255.255.255,AA"
 	for name, line := range map[string]string{

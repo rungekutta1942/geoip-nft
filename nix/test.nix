@@ -30,7 +30,7 @@ in
 testers.runNixOSTest {
   name = "geoip-nft";
 
-  nodes.machine = {
+  nodes.machine = { config, ... }: {
     imports = [ module ];
 
     services.geoip-nft = {
@@ -45,13 +45,18 @@ testers.runNixOSTest {
     systemd.tmpfiles.rules = [ "d /var/lib/metrics" ];
 
     networking.nftables.enable = true;
-    networking.nftables.tables.filter = {
-      family = "inet";
-      content = ''
+    networking.nftables.ruleset = ''
+      include "${config.services.geoip-nft.definesFile}"
+      table inet filter {
         map geoip4 { type ipv4_addr : mark; flags interval; }
         map geoip6 { type ipv6_addr : mark; flags interval; }
-      '';
-    };
+        chain input {
+          type filter hook input priority filter;
+          meta mark set ip saddr map @geoip4
+          meta mark $NO counter drop
+        }
+      }
+    '';
 
     networking.hosts."127.0.0.1" = [ host ];
     security.pki.certificateFiles = [ "${certificate}/cert.pem" ];
@@ -77,6 +82,9 @@ testers.runNixOSTest {
 
     machine.wait_for_unit("nginx.service")
     machine.wait_for_unit("multi-user.target")
+
+    with subtest("the ruleset can name a country"):
+        machine.succeed("nft list chain inet filter input | grep 'meta mark 0x00000242 .* drop'")
 
     with subtest("nothing to load before the first fetch"):
         machine.fail("systemctl is-failed geoip-nft-load.service")

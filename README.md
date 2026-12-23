@@ -22,9 +22,19 @@ The two run as separate services. `load` writes the nftables commands itself, fr
 
 ## The ruleset
 
-Declare the maps in your ruleset, and use them where you want. A country is a number in the maps: its ISO 3166 number, such as 10 for Antarctica and 578 for Norway.
+In the maps, a country is its ISO 3166 number. `geoip-nft defines` prints a name for the number of each country in your configuration, so that your rules can use `$NO` instead of 578:
+
+```sh
+geoip-nft defines | sudo tee /etc/geoip-nft-defines.nft
+```
+
+Include that file, declare the maps, and use them where you want:
 
 ```
+include "/etc/geoip-nft-defines.nft"
+
+define blocked-countries = { $AQ, $NO }
+
 table inet filter {
 	map geoip4 {
 		type ipv4_addr : mark
@@ -39,12 +49,14 @@ table inet filter {
 		type filter hook input priority filter; policy accept;
 		ct state new meta mark set ip saddr map @geoip4
 		ct state new meta mark set ip6 saddr map @geoip6
-		ct state new meta mark { 10, 578 } counter drop
+		ct state new meta mark $blocked-countries counter drop
 	}
 }
 ```
 
 The maps are empty until the first `load`, and a packet from an address that is not in a map keeps the mark it had. This example therefore lets everything through when there is no data.
+
+A country that is not in your configuration has no name. If a rule uses it anyway, nft refuses the ruleset, instead of loading a rule that can never match.
 
 ## Install
 
@@ -60,6 +72,7 @@ sudo install -m 755 geoip-nft /usr/local/bin/geoip-nft
 sudo install -m 644 example.toml /etc/geoip-nft.toml     # then set your countries
 sudo install -m 644 systemd/* /etc/systemd/system/
 geoip-nft check
+geoip-nft defines | sudo tee /etc/geoip-nft-defines.nft  # then include it in your ruleset
 
 sudo systemctl daemon-reload
 sudo systemctl enable geoip-nft-load.service
@@ -84,11 +97,18 @@ The ruleset must be loaded by `nftables.service`. A restart or reload of that se
 }
 ```
 
-`settings` takes everything in `example.toml`. A mistake there fails the build.
+`settings` takes everything in `example.toml`. A mistake there fails the build. The file with the country names is `config.services.geoip-nft.definesFile`:
+
+```nix
+networking.nftables.ruleset = ''
+  include "${config.services.geoip-nft.definesFile}"
+  ...
+'';
+```
 
 ## Configuration
 
-See [`example.toml`](example.toml) for every setting and its default. After a change, run `geoip-nft check` and `systemctl restart geoip-nft-load.service`. A new country needs no new download.
+See [`example.toml`](example.toml) for every setting and its default. After a change, run `geoip-nft check` and `systemctl restart geoip-nft-load.service`. A new country needs no new download. If you changed the countries or their numbers, also write the file with the country names again, and test the ruleset with `nft -c -f /etc/nftables.conf` before you load it.
 
 ## When a change is refused
 

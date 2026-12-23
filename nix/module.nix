@@ -34,6 +34,15 @@ in
       ];
       description = "The configuration file; see example.toml.";
     };
+    definesFile = lib.mkOption {
+      type = lib.types.path;
+      readOnly = true;
+      default = pkgs.runCommand "geoip-nft-defines.nft" { } ''
+        ${lib.getExe cfg.package} defines -config ${configFile} > $out
+      '';
+      defaultText = lib.literalMD "generated from `settings`";
+      description = "File to include in the ruleset. It defines each configured country, such as `$NO`.";
+    };
     startAt = lib.mkOption {
       type = lib.types.str;
       default = "weekly";

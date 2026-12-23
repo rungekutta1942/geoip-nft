@@ -92,6 +92,22 @@ func writeScript(w io.Writer, c *Config, ranges []Range) ([]Range, error) {
 	return all, b.Flush()
 }
 
+// writeDefines writes a name for the number of each configured country, for use
+// in the ruleset. Other countries are left out on purpose: a rule for a country
+// that is never loaded matches nothing, and without the name nft refuses it.
+func writeDefines(w io.Writer, c *Config) error {
+	for _, cc := range c.Countries {
+		m, err := c.mark(cc)
+		if err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintf(w, "define %s = %d\n", cc, m); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // selectRanges returns the ranges of one family that belong to the wanted
 // countries. It joins neighbours of the same country, which keeps the map small.
 func selectRanges(ranges []Range, wanted map[string]uint32, is4 bool) []Range {

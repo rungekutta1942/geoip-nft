@@ -25,6 +25,7 @@ const usage = `usage: geoip-nft <command> [flags]
 commands:
   fetch    download and check the address ranges (no privileges needed)
   load     load the ranges into nftables (needs CAP_NET_ADMIN)
+  defines  print an nftables define for each configured country
   check    check the configuration file
   version  print the version
 
@@ -72,6 +73,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case "load":
 		dryRun := flags.Bool("dry-run", false, "print the nftables commands and change nothing")
 		command = func(c *Config) error { return load(ctx, c, *dryRun, stdout, stderr) }
+	case "defines":
+		command = func(c *Config) error { return writeDefines(stdout, c) }
 	case "check":
 		command = func(*Config) error { return nil }
 	case "version":
