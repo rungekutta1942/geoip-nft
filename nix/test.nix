@@ -1,0 +1,118 @@
+# Runs the module on a machine that takes a local web server for DB-IP, so the
+# real units run with their real limits: download, load, reload and rejection.
+{
+  testers,
+  runCommand,
+  writeText,
+  openssl,
+  module,
+}:
+
+let
+  host = "download.db-ip.com";
+
+  certificate = runCommand "certificate" { nativeBuildInputs = [ openssl ]; } ''
+    mkdir $out
+    openssl req -x509 -newkey rsa:3072 -nodes -days 36500 -subj /CN=${host} \
+      -addext subjectAltName=DNS:${host} -keyout $out/key.pem -out $out/cert.pem
+  '';
+
+  # Norway (578) has 1.0.0.0/8 and 2001:db8::/32.
+  world = writeText "world.csv" ''
+    0.0.0.0,0.255.255.255,ZZ
+    1.0.0.0,1.255.255.255,NO
+    2.0.0.0,255.255.255.255,ZZ
+    ::,2001:db7:ffff:ffff:ffff:ffff:ffff:ffff,ZZ
+    2001:db8::,2001:db8:ffff:ffff:ffff:ffff:ffff:ffff,NO
+    2001:db9::,ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff,ZZ
+  '';
+in
+testers.runNixOSTest {
+  name = "geoip-nft";
+
+  nodes.machine = {
+    imports = [ module ];
+
+    services.geoip-nft = {
+      enable = true;
+      settings = {
+        countries = [ "NO" ];
+        metrics_file = "/var/lib/metrics/geoip-nft.prom";
+      };
+    };
+    # The test starts each fetch itself.
+    systemd.timers.geoip-nft-fetch.enable = false;
+    systemd.tmpfiles.rules = [ "d /var/lib/metrics" ];
+
+    networking.nftables.enable = true;
+    networking.nftables.tables.filter = {
+      family = "inet";
+      content = ''
+        map geoip4 { type ipv4_addr : mark; flags interval; }
+        map geoip6 { type ipv6_addr : mark; flags interval; }
+      '';
+    };
+
+    networking.hosts."127.0.0.1" = [ host ];
+    security.pki.certificateFiles = [ "${certificate}/cert.pem" ];
+    services.nginx = {
+      enable = true;
+      virtualHosts.${host} = {
+        onlySSL = true;
+        sslCertificate = "${certificate}/cert.pem";
+        sslCertificateKey = "${certificate}/key.pem";
+        root = "/srv";
+        locations."/free/".extraConfig = "rewrite ^ /world.csv.gz break;";
+      };
+    };
+  };
+
+  testScript = ''
+    def publish(edit):
+        machine.succeed(f"mkdir -p /srv; sed '{edit}' ${world} | gzip > /srv/world.csv.gz")
+
+    def assert_loaded(ipv4):
+        machine.succeed(f"nft list map inet filter geoip4 | grep -F '{ipv4} : 0x00000242'")
+        machine.succeed("nft list map inet filter geoip6 | grep -F '2001:db8::/32 : 0x00000242'")
+
+    machine.wait_for_unit("nginx.service")
+    machine.wait_for_unit("multi-user.target")
+
+    with subtest("nothing to load before the first fetch"):
+        machine.fail("systemctl is-failed geoip-nft-load.service")
+
+    with subtest("a fetch fills the maps"):
+        publish("")
+        machine.succeed("systemctl start geoip-nft-fetch.service")
+        assert_loaded("1.0.0.0/8")
+        machine.succeed("grep -F 'geoip_nft_ranges{country=\"NO\",family=\"ipv4\"} 1' /var/lib/metrics/geoip-nft.prom")
+
+    for action in ["reload", "restart"]:
+        with subtest(f"a ruleset {action} fills the maps again"):
+            machine.succeed("nft flush map inet filter geoip4")
+            machine.succeed(f"systemctl {action} nftables.service")
+            machine.wait_until_succeeds("nft list map inet filter geoip4 | grep 0x00000242", timeout=20)
+            assert_loaded("1.0.0.0/8")
+
+    with subtest("rejected data changes nothing and is not retried"):
+        publish("s/1.255.255.255,NO/1.127.255.255,NO\\n1.128.0.0,1.255.255.255,ZZ/")
+        machine.fail("systemctl start geoip-nft-fetch.service")
+        machine.succeed("systemctl show -p ActiveState --value geoip-nft-fetch.service | grep failed")
+        machine.succeed("journalctl -u geoip-nft-fetch.service | grep 'NO ipv4 went from 16777216 to 8388608'")
+        assert_loaded("1.0.0.0/8")
+
+    with subtest("the operator can accept the change"):
+        machine.succeed("systemctl start geoip-nft-accept-change.service")
+        assert_loaded("1.0.0.0/9")
+        machine.succeed("systemctl start geoip-nft-fetch.service")
+
+    with subtest("a failed download is retried"):
+        machine.succeed("systemctl stop nginx.service")
+        machine.fail("systemctl start geoip-nft-fetch.service")
+        machine.succeed("systemctl show -p SubState --value geoip-nft-fetch.service | grep auto-restart")
+
+    machine.succeed("systemctl restart geoip-nft-load.service")
+    for unit in ["geoip-nft-fetch", "geoip-nft-load"]:
+        print(machine.succeed(f"systemd-analyze security --no-pager {unit}.service | tail -1"))
+  '';
+}

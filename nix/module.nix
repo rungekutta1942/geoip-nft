@@ -1,0 +1,79 @@
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+
+let
+  cfg = config.services.geoip-nft;
+  toml = pkgs.formats.toml { };
+  unchecked = toml.generate "geoip-nft.toml" cfg.settings;
+
+  # A mistake in the settings fails the build, not the service.
+  configFile = pkgs.runCommand "geoip-nft.toml" { } ''
+    ${lib.getExe cfg.package} check -config ${unchecked}
+    cp ${unchecked} $out
+  '';
+in
+{
+  options.services.geoip-nft = {
+    enable = lib.mkEnableOption "nftables maps from address to country";
+    package = lib.mkOption {
+      type = lib.types.package;
+      default = pkgs.callPackage ./package.nix { };
+      defaultText = lib.literalMD "the package of this repository";
+      description = "The geoip-nft package.";
+    };
+    settings = lib.mkOption {
+      inherit (toml) type;
+      default = { };
+      example.countries = [
+        "AQ"
+        "NO"
+      ];
+      description = "The configuration file; see example.toml.";
+    };
+    startAt = lib.mkOption {
+      type = lib.types.str;
+      default = "weekly";
+      description = "When to fetch, as a systemd calendar expression.";
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    environment.etc."geoip-nft.toml".source = configFile;
+    environment.systemPackages = [ cfg.package ];
+    systemd.packages = [ cfg.package ];
+
+    systemd.services.geoip-nft-fetch.serviceConfig.ExecStartPost = [
+      "" # Replace the path that only exists on other distributions.
+      "+${config.systemd.package}/bin/systemctl restart geoip-nft-load.service"
+    ];
+    systemd.services.geoip-nft-accept-change.serviceConfig.ExecStartPost = [
+      ""
+      "+${config.systemd.package}/bin/systemctl restart geoip-nft-load.service"
+    ];
+
+    systemd.services.geoip-nft-load = {
+      wantedBy = [ "multi-user.target" ];
+      path = [ pkgs.nftables ];
+      restartTriggers = [ configFile ];
+      serviceConfig.ReadWritePaths = lib.optional (cfg.settings ? metrics_file) (
+        dirOf cfg.settings.metrics_file
+      );
+    };
+
+    systemd.timers.geoip-nft-fetch = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnCalendar = [
+          ""
+          cfg.startAt
+        ];
+        # A new machine gets its data without waiting for the calendar.
+        OnBootSec = "5min";
+      };
+    };
+  };
+}

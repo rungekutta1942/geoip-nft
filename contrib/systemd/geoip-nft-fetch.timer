@@ -1,0 +1,10 @@
+[Unit]
+Description=Fetch address ranges by country every week
+
+[Timer]
+OnCalendar=weekly
+RandomizedDelaySec=12h
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

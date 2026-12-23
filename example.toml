@@ -1,0 +1,30 @@
+# Configuration of geoip-nft. Install it as /etc/geoip-nft.toml.
+# A commented line shows the default.
+
+# The countries to put in the maps, as ISO 3166 two-letter codes.
+countries = ["AQ", "NO"]
+
+# source = "dbip-lite"
+# state_dir = "/var/lib/geoip-nft"
+
+# Written after each load, for node_exporter's textfile collector. Off by default.
+# metrics_file = "/var/lib/prometheus/node-exporter/geoip-nft.prom"
+
+# New data is refused when a listed country gains or loses more than this share
+# of its addresses, unless the change is smaller than the floor of its family.
+[limits]
+# max_change_percent = 20    # 0 turns the check off
+# min_change_ipv4 = 65536    # addresses
+# min_change_ipv6 = 1048576  # /48 networks
+
+# The maps to fill. The ruleset must declare them. An empty name skips a family.
+[nftables]
+# family = "inet"
+# table = "filter"
+# map4 = "geoip4"
+# map6 = "geoip6"
+
+# The value of a country in the maps is its ISO 3166 number. Set another one
+# here, or one for a code that has none, such as Kosovo.
+[marks]
+# XK = 9999

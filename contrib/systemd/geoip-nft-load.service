@@ -1,0 +1,44 @@
+[Unit]
+Description=Load address ranges by country into nftables
+Documentation=https://github.com/rungekutta1942/geoip-nft
+After=nftables.service
+# A new ruleset empties the maps, so a restart or reload of nftables.service
+# must fill them again.
+PartOf=nftables.service
+ReloadPropagatedFrom=nftables.service
+# There is nothing to load before the first fetch.
+ConditionPathExists=/var/lib/geoip-nft/ranges.csv
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/geoip-nft load
+ExecReload=/usr/local/bin/geoip-nft load
+
+# To use metrics_file, add its directory with "systemctl edit":
+# ReadWritePaths=/var/lib/prometheus/node-exporter
+CapabilityBoundingSet=CAP_NET_ADMIN
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProcSubset=pid
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectProc=invisible
+ProtectSystem=strict
+RestrictAddressFamilies=AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+SystemCallErrorNumber=EPERM
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,39 @@
+[Unit]
+Description=Fetch address ranges by country and accept a large change
+Documentation=https://github.com/rungekutta1942/geoip-nft
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/geoip-nft fetch -accept-change
+# "+" runs this step as root. The service itself has no privileges.
+ExecStartPost=+/bin/systemctl restart geoip-nft-load.service
+Nice=10
+IOSchedulingClass=idle
+
+DynamicUser=yes
+User=geoip-nft
+StateDirectory=geoip-nft
+CapabilityBoundingSet=
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+ProcSubset=pid
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+ProtectSystem=strict
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+SystemCallErrorNumber=EPERM
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
