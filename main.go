@@ -34,7 +34,7 @@ const usage = `usage: geoip-nft <command> [flags]
 commands:
   fetch      download and check the address ranges (no privileges needed)
   load       load the ranges into nftables (needs CAP_NET_ADMIN)
-  defines    print an nftables define for each configured country
+  defines    print an nftables define for every country
   check      check the configuration file
   countries  list every country: code, number and name
   version    print the version

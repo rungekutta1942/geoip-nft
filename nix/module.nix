@@ -41,7 +41,7 @@ in
         ${lib.getExe cfg.package} defines -config ${configFile} > $out
       '';
       defaultText = lib.literalMD "generated from `settings`";
-      description = "File to include in the ruleset. It defines each configured country, such as `$NO`.";
+      description = "File to include in the ruleset. It defines a name for every country, such as `$NO`.";
     };
     startAt = lib.mkOption {
       type = lib.types.str;

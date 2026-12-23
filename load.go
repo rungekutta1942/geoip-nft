@@ -6,7 +6,9 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 )
@@ -92,20 +94,20 @@ func writeScript(w io.Writer, c *Config, ranges []Range) ([]Range, error) {
 	return all, b.Flush()
 }
 
-// writeDefines writes a name for the number of each configured country, for use
-// in the ruleset. Other countries are left out on purpose: a rule for a country
-// that is never loaded matches nothing, and without the name nft refuses it.
+// writeDefines writes a name for the number of every country, for use in the
+// ruleset. It does not depend on the configured countries, so the file stays
+// valid when they change.
 func writeDefines(w io.Writer, c *Config) error {
-	for _, cc := range c.Countries {
-		m, err := c.mark(cc)
-		if err != nil {
-			return err
-		}
-		if _, err := fmt.Fprintf(w, "define %s = %d\n", cc, m); err != nil {
-			return err
+	b := bufio.NewWriter(w)
+	for _, country := range isoCountries {
+		if _, ok := c.Marks[country.code]; !ok {
+			fmt.Fprintf(b, "define %s = %d # %s\n", country.code, country.number, country.name)
 		}
 	}
-	return nil
+	for _, cc := range slices.Sorted(maps.Keys(c.Marks)) {
+		fmt.Fprintf(b, "define %s = %d # set under [marks]\n", cc, c.Marks[cc])
+	}
+	return b.Flush()
 }
 
 // selectRanges returns the ranges of one family that belong to the wanted

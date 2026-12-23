@@ -31,6 +31,7 @@ countries = ["AQ", "NO"]
 # map6 = "geoip6"
 
 # The value of a country in the maps is its ISO 3166 number. Set another one
-# here, or one for a code that has none, such as Kosovo.
+# here, or one for a code that has none, such as Kosovo. Then run the command
+# "geoip-nft defines" again, as in the installation.
 [marks]
 # XK = 9999

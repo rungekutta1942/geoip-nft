@@ -97,9 +97,24 @@ add element inet filter geoip6 {
 }
 
 func TestDefines(t *testing.T) {
-	status, out := newSetup(t, "").run("defines")
-	if status != 0 || out != "define AA = 1\ndefine BB = 2\n" {
+	s := newSetup(t, "")
+	write(t, s.config, "countries = [\"NO\"]\n[marks]\nSE = 1\nXK = 9999\n")
+	status, out := s.run("defines")
+	if status != 0 || strings.Count(out, "\n") != len(isoCountries)+1 {
 		t.Errorf("status %d: %s", status, out)
+	}
+	for _, line := range []string{
+		"define NO = 578 # Norway\n",
+		"define DK = 208 # Denmark\n",
+		"define SE = 1 # set under [marks]\n",
+		"define XK = 9999 # set under [marks]\n",
+	} {
+		if !strings.Contains(out, line) {
+			t.Errorf("no line %q", line)
+		}
+	}
+	if strings.Contains(out, "define SE = 752") {
+		t.Error("SE is defined twice")
 	}
 }
 
