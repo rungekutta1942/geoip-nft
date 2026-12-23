@@ -367,6 +367,27 @@ func TestDownload(t *testing.T) {
 	}
 }
 
+func TestBaseURL(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/mirror/dbip-country-lite-2026-03.csv.gz" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write([]byte(world))
+	}))
+	defer server.Close()
+	sources["test"] = dbipLite{client: server.Client(), baseURL: server.URL + "/not-here"}
+	defer delete(sources, "test")
+
+	for _, base := range []string{server.URL + "/mirror", server.URL + "/mirror/"} {
+		c := defaultConfig()
+		c.Source, c.BaseURL, c.Countries, c.StateDir = "test", base, []string{"AA"}, t.TempDir()
+		if err := fetch(context.Background(), &c, fetchOptions{now: testTime}, &bytes.Buffer{}); err != nil {
+			t.Errorf("%s: %v", base, err)
+		}
+	}
+}
+
 func TestRedirectAwayFromHTTPS(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "http://example.com/", nil)
 	if httpClient.CheckRedirect(req, nil) == nil {
@@ -382,6 +403,10 @@ func TestConfigErrors(t *testing.T) {
 		"unknown number":     `countries = ["XK"]`,
 		"unknown key":        `country = ["SE"]`,
 		"unknown source":     "source = \"x\"\ncountries = [\"SE\"]",
+		"plain http":         "base_url = \"http://example.com\"\ncountries = [\"SE\"]",
+		"no scheme":          "base_url = \"example.com/geoip\"\ncountries = [\"SE\"]",
+		"password in URL":    "base_url = \"https://a:b@example.com\"\ncountries = [\"SE\"]",
+		"query in URL":       "base_url = \"https://example.com/?a=b\"\ncountries = [\"SE\"]",
 		"relative state dir": "state_dir = \"x\"\ncountries = [\"SE\"]",
 		"nftables text":      "countries = [\"SE\"]\n[nftables]\nmap4 = \"x; flush ruleset\"",
 		"same map twice":     "countries = [\"SE\"]\n[nftables]\nmap4 = \"x\"\nmap6 = \"x\"",
@@ -395,7 +420,7 @@ func TestConfigErrors(t *testing.T) {
 		})
 	}
 	path := filepath.Join(t.TempDir(), "c.toml")
-	write(t, path, "countries = [\"SE\", \"XK\"]\n[marks]\nXK = 9999")
+	write(t, path, "base_url = \"https://example.com/geoip\"\ncountries = [\"SE\", \"XK\"]\n[marks]\nXK = 9999")
 	c, err := readConfig(path)
 	if err != nil {
 		t.Fatal(err)

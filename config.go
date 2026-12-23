@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"path/filepath"
 	"regexp"
 
@@ -13,6 +14,9 @@ import (
 type Config struct {
 	// Source is the name of the data source, a key of sources.
 	Source string `toml:"source"`
+	// BaseURL replaces the address that the source downloads from, up to the name
+	// of the file. Empty keeps the source's own.
+	BaseURL string `toml:"base_url"`
 	// Countries are the ISO 3166 two-letter codes that go into the maps.
 	Countries []string `toml:"countries"`
 	// StateDir holds the checked ranges. fetch writes there and load reads.
@@ -85,6 +89,12 @@ var (
 func (c *Config) validate() error {
 	if _, ok := sources[c.Source]; !ok {
 		return fmt.Errorf("unknown source %q", c.Source)
+	}
+	if c.BaseURL != "" {
+		u, err := url.Parse(c.BaseURL)
+		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+			return errors.New("base_url must be a plain https address, such as https://example.com/geoip")
+		}
 	}
 	if len(c.Countries) == 0 {
 		return errors.New("countries is empty")

@@ -7,6 +7,10 @@ countries = ["AQ", "NO"]
 
 # source = "dbip-lite"
 
+# Where to download from, for a mirror or if the address changes. The name of the
+# file, such as dbip-country-lite-2026-12.csv.gz, is added to it. Only https.
+# base_url = "https://download.db-ip.com/free"
+
 # Holds ranges.csv, which fetch writes and load reads. The systemd units name this
 # directory too, so change them as well if you change it.
 # state_dir = "/var/lib/geoip-nft"

@@ -9,6 +9,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"os"
 	"time"
 )
@@ -16,8 +17,9 @@ import (
 // A source delivers address ranges. To add one, write a type with these methods
 // and list it in sources.
 type source interface {
-	// download returns the raw data and a description of where it came from.
-	download(ctx context.Context, now time.Time) (io.ReadCloser, string, error)
+	// download returns the raw data and a description of where it came from. An
+	// empty baseURL stands for the source's own address.
+	download(ctx context.Context, baseURL string, now time.Time) (io.ReadCloser, string, error)
 	// parse turns the raw data into ranges and applies the checks that only this
 	// source allows.
 	parse(io.Reader) ([]Range, error)
@@ -49,7 +51,10 @@ type dbipLite struct {
 
 var errNotFound = errors.New("not found")
 
-func (s dbipLite) download(ctx context.Context, now time.Time) (io.ReadCloser, string, error) {
+func (s dbipLite) download(ctx context.Context, baseURL string, now time.Time) (io.ReadCloser, string, error) {
+	if baseURL == "" {
+		baseURL = s.baseURL
+	}
 	// The first of the month minus one month is always the previous month. Other
 	// days are not safe: 31 March minus one month is 3 March.
 	now = now.UTC()
@@ -58,7 +63,11 @@ func (s dbipLite) download(ctx context.Context, now time.Time) (io.ReadCloser, s
 	// The file of a new month appears some hours into the first day.
 	for _, month := range []time.Time{first, first.AddDate(0, -1, 0)} {
 		name := "dbip-country-lite-" + month.Format("2006-01") + ".csv.gz"
-		body, err := s.get(ctx, s.baseURL+"/"+name)
+		address, err := url.JoinPath(baseURL, name)
+		if err != nil {
+			return nil, "", err
+		}
+		body, err := s.get(ctx, address)
 		if errors.Is(err, errNotFound) {
 			continue
 		}
@@ -67,8 +76,8 @@ func (s dbipLite) download(ctx context.Context, now time.Time) (io.ReadCloser, s
 	return nil, "", errors.New("DB-IP has no file for this month or the month before")
 }
 
-func (s dbipLite) get(ctx context.Context, url string) (io.ReadCloser, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+func (s dbipLite) get(ctx context.Context, address string) (io.ReadCloser, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -80,9 +89,9 @@ func (s dbipLite) get(ctx context.Context, url string) (io.ReadCloser, error) {
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
 		if resp.StatusCode == http.StatusNotFound {
-			return nil, fmt.Errorf("%s: %w", url, errNotFound)
+			return nil, fmt.Errorf("%s: %w", address, errNotFound)
 		}
-		return nil, fmt.Errorf("%s: %s", url, resp.Status)
+		return nil, fmt.Errorf("%s: %s", address, resp.Status)
 	}
 	return resp.Body, nil
 }
@@ -115,7 +124,7 @@ func fetch(ctx context.Context, c *Config, opts fetchOptions, stdout io.Writer) 
 		raw, err = os.Open(opts.file)
 		from = "a local file"
 	} else {
-		raw, from, err = src.download(ctx, opts.now)
+		raw, from, err = src.download(ctx, c.BaseURL, opts.now)
 	}
 	if err != nil {
 		return err
