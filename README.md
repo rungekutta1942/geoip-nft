@@ -12,7 +12,7 @@ You write the rules that use the maps, so you need a ruleset of your own that `n
 
 Which country an address belongs to is decided entirely by DB-IP. `geoip-nft` loads their ranges unchanged and has no way of telling whether one is wrong. DB-IP describes the free database as a subset of their commercial one, with reduced coverage and accuracy, so expect some addresses to be missing or listed under the wrong country. Your rules will then block visitors you meant to allow, or let in some you meant to block.
 
-A VPN also gets around any country block. Use this to cut down on unwanted traffic and keep your other protection in place.
+Anyone can also get around a country block with a VPN. Blocking by country cuts down on unwanted traffic, but it doesn't replace the rest of your protection.
 
 ## Installing on Debian
 
