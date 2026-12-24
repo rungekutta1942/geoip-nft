@@ -1,43 +1,52 @@
-# Configuration of geoip-nft. Install it as /etc/geoip-nft.toml.
-# A commented line shows the default.
+# Configuration for geoip-nft, installed as /etc/geoip-nft.toml.
+# Commented-out settings show the default value unless stated otherwise.
 
-# The countries to put in the maps, as ISO 3166 two-letter codes. The
-# command "geoip-nft countries" lists them all. No other country is loaded, so
-# include every one that your rules use, and load again after a change:
-# systemctl restart geoip-nft-load.service
+# Countries to load into the maps, as ISO 3166-1 alpha-2 codes. The command
+# "geoip-nft countries" prints every ISO 3166-1 code, regardless of this setting.
+# Include every country that the ruleset references, because only the countries
+# listed here are loaded. After changing this setting, reload the maps:
+# sudo systemctl restart geoip-nft-load.service
 countries = ["AQ", "NO"]
 
+# Data source. "dbip-lite" is the only supported value.
 # source = "dbip-lite"
 
-# Where to download from, for a mirror or if the address changes. The name of the
-# file, such as dbip-country-lite-2026-12.csv.gz, is added to it. Only https.
+# Base URL for downloads, for example to use a mirror. The file name, such as
+# dbip-country-lite-2026-12.csv.gz, is appended. Only https is supported.
 # base_url = "https://download.db-ip.com/free"
 
-# Holds ranges.csv, which fetch writes and load reads. The systemd units name this
-# directory too, so change them as well if you change it.
+# Directory for ranges.csv, which "geoip-nft fetch" writes and "geoip-nft load"
+# reads. The systemd units contain the same path, so if you change it here, change
+# it there as well.
 # state_dir = "/var/lib/geoip-nft"
 
-# Optional, for monitoring with Prometheus: a file with numbers about the loaded
-# data, written after each load for node_exporter to publish. Off by default.
-# The directory must be the one that node_exporter reads; this is Debian's.
+# Output file for the textfile collector of the Prometheus node_exporter, updated
+# after each load. The name must end in .prom. Metrics are disabled by default.
+# The path below is an example for the node_exporter package in Debian.
 # metrics_file = "/var/lib/prometheus/node-exporter/geoip-nft.prom"
 
-# New data is refused when a listed country gains or loses more than this share
-# of its addresses, unless the change is smaller than the floor of its family.
+# Limits for the size check, which compares newly fetched data with the last
+# accepted data. The new data is rejected if the number of IPv4 or IPv6
+# addresses of a configured country differs by more than max_change_percent, unless
+# the difference is at most min_change_ipv4 or min_change_ipv6, respectively.
 [limits]
-# max_change_percent = 20    # 0 turns the check off
+# max_change_percent = 20    # 0 disables the size check
 # min_change_ipv4 = 65536    # addresses
 # min_change_ipv6 = 1048576  # /48 networks
 
-# The maps to fill. The ruleset must declare them. An empty name skips a family.
+# Table and maps to populate. The ruleset must declare them. Set map4 or map6 to
+# an empty string to skip that address family.
 [nftables]
 # family = "inet"
 # table = "filter"
 # map4 = "geoip4"
 # map6 = "geoip6"
 
-# The value of a country in the maps is its ISO 3166 number. Set another one
-# here, or one for a code that has none, such as Kosovo. Then write the
-# names again: geoip-nft defines | sudo tee /etc/geoip-nft-defines.nft
+# Custom map values. By default, the value for a country is its ISO 3166-1 numeric
+# code. Use this section to override it, or to assign a value to a code that has
+# none, such as XK for Kosovo. After changing this section, regenerate the file with
+# the symbolic country names, and then reload nftables.service:
+# geoip-nft defines | sudo tee /etc/geoip-nft-defines.nft
+# sudo systemctl reload nftables.service
 [marks]
-# XK = 9999
+# XK = 9999    # example, not a default

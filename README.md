@@ -22,7 +22,7 @@ Download the package for your architecture (`amd64` or `arm64`) from the [releas
 sudo apt install ./geoip-nft_*_amd64.deb
 ```
 
-Edit `/etc/geoip-nft.toml` and set `countries` to all countries that your rules reference. `geoip-nft countries` lists the country codes, and `geoip-nft check` validates the configuration file.
+Edit `/etc/geoip-nft.toml` and set `countries` to all countries that your rules reference. `geoip-nft countries` prints every ISO 3166-1 country code, and `geoip-nft check` validates the configuration file.
 
 Next, add the maps and your rules to `/etc/nftables.conf` as described under [nftables ruleset](#nftables-ruleset). Validate the file before loading it, and make sure that the rules cannot lock you out:
 
