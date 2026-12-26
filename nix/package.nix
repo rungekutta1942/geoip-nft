@@ -8,12 +8,12 @@ buildGoModule (finalAttrs: {
     root = ../.;
     fileset = lib.fileset.unions [
       ../go.mod
-      ../go.sum
+      ../example.toml # read by a test
       ../contrib
       (lib.fileset.fileFilter (file: file.hasExt "go") ../.)
     ];
   };
-  vendorHash = "sha256-pbA/AlBz3cQYRTMnQ/qBPcinYOKokrBLNhkbRTq54gE=";
+  vendorHash = null; # no dependencies
 
   env.CGO_ENABLED = 0;
   ldflags = [

@@ -42,6 +42,27 @@ countries = ["AQ", "NO"]
 # map4 = "geoip4"
 # map6 = "geoip6"
 
+# A second, optional list: networks to block regardless of their country. It has
+# commands and services of its own, and the ruleset must declare its sets in the
+# table that is configured under [nftables].
+[droplist]
+# The list to download. "spamhaus-drop" is the only supported value. Without this
+# setting, the droplist is disabled.
+# source = "spamhaus-drop"
+
+# Sets to populate, one for each address family.
+# set4 = "droplist4"
+# set6 = "droplist6"
+
+# Networks to leave out of the sets, for example because a listed network must
+# remain reachable. The default is an empty list. After changing this setting,
+# reload the sets: sudo systemctl restart geoip-nft-load-droplist.service
+# exclude = ["192.0.2.0/24"]
+
+# Output file for the metrics of the droplist. The requirements are the same as for
+# metrics_file above, but it must be another file. Disabled by default.
+# metrics_file = "/var/lib/prometheus/node-exporter/geoip-nft-droplist.prom"
+
 # Custom map values. By default, the value for a country is its ISO 3166-1 numeric
 # code. Use this section to override it, or to assign a value to a code that has
 # none, such as XK for Kosovo. After changing this section, regenerate the file with

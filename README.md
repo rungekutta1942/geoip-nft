@@ -6,6 +6,8 @@ Populates nftables maps with the IP address ranges of selected countries, so tha
 
 Both commands run as low-priority systemd services. The fetch runs weekly, and the load runs after each fetch, at boot and whenever `nftables.service` is reloaded. Each run takes a few seconds and uses up to about 300 MB of memory.
 
+`geoip-nft` can also populate two nftables sets with the networks of the Spamhaus DROP list, as described under [Droplist](#droplist).
+
 `geoip-nft` does not create any filter rules. It requires a custom ruleset loaded by `nftables.service`, and is not compatible with ufw or firewalld, which generate their own rulesets.
 
 ## Data accuracy
@@ -132,6 +134,79 @@ The example stores the numeric country code in the packet mark. If the source ad
 
 After loading a ruleset manually with `nft -f`, run `sudo systemctl restart geoip-nft-load.service` to repopulate the maps.
 
+## Droplist
+
+[Spamhaus DROP](https://www.spamhaus.org/drop/) (Don't Route Or Peer) lists networks that are hijacked or controlled by criminal operations, and Spamhaus recommends dropping all traffic to and from them. The list is independent of the country maps and covers less than 0.5% of the IPv4 address space.
+
+To enable the droplist, set its source in the configuration file:
+
+```toml
+[droplist]
+source = "spamhaus-drop"
+```
+
+Declare the two sets in the same table as the maps. The following example drops new connections in both directions on a router whose internet interface is `wan0`:
+
+```
+table inet filter {
+	set droplist4 {
+		type ipv4_addr
+		flags interval
+	}
+	set droplist6 {
+		type ipv6_addr
+		flags interval
+	}
+
+	chain forward {
+		type filter hook forward priority filter; policy accept;
+		iifname "wan0" ct state new ip saddr @droplist4 counter drop
+		iifname "wan0" ct state new ip6 saddr @droplist6 counter drop
+		oifname "wan0" ct state new ip daddr @droplist4 counter drop
+		oifname "wan0" ct state new ip6 daddr @droplist6 counter drop
+	}
+}
+```
+
+Connections to the router itself pass through the `input` chain, which needs the two `saddr` rules as well. A match on a `daddr` rule can indicate a compromised device in the local network, so consider logging these packets. To measure the effect before blocking anything, omit `drop`, and the rules only count the matching connections.
+
+The droplist is fetched and loaded by its own systemd units, so a failure in one list does not delay updates of the other:
+
+| | Country maps | Droplist |
+|---|---|---|
+| Fetch | `geoip-nft-fetch.timer`, weekly | `geoip-nft-fetch-droplist.timer`, daily |
+| State file in `/var/lib/geoip-nft` | `ranges.csv` | `droplist.txt` |
+| Load | `geoip-nft-load.service` | `geoip-nft-load-droplist.service` |
+| Target | `geoip4`, `geoip6` | `droplist4`, `droplist6` |
+
+Both load services run after the respective fetch, at boot and whenever `nftables.service` is reloaded.
+
+Reload the ruleset, enable the units, and run the first fetch, which also loads the sets:
+
+```sh
+sudo systemctl reload nftables.service
+sudo systemctl enable geoip-nft-load-droplist.service
+sudo systemctl enable --now geoip-nft-fetch-droplist.timer
+sudo systemctl start geoip-nft-fetch-droplist.service
+```
+
+On NixOS, the module enables the units and runs the first fetch if `settings.droplist.source` is set.
+
+Verify that the set is populated:
+
+```sh
+sudo nft list set inet filter droplist4 | head
+```
+
+The timer fetches the list once a day. `fetch-droplist` rejects the download and keeps the existing `/var/lib/geoip-nft/droplist.txt` in the following cases:
+
+- An entry is malformed or is not a public network.
+- The number of networks differs from the number stated in the metadata of the list.
+- A network is larger than an IPv4 /8 or an IPv6 /20.
+- The networks cover more than 1.6% of the IPv4 address space in total, or more than the equivalent of an IPv6 /20.
+
+To keep a listed network reachable, add it to `exclude` under `[droplist]` and run `sudo systemctl restart geoip-nft-load-droplist.service`. An excluded network can also be a part of a listed one.
+
 ## Configuration
 
 The configuration file is `/etc/geoip-nft.toml`. All settings and their defaults are documented in [`example.toml`](example.toml). The maps only contain the configured countries, so reload the data after changing `countries`:
@@ -155,13 +230,13 @@ Legitimate changes of this size do occur, mostly in IPv6. To accept the change, 
 
 ## Security
 
-`fetch` processes data from the internet, so it runs unprivileged and cannot modify the firewall. `load` requires `CAP_NET_ADMIN` to update nftables, but has no network access. It parses and validates `ranges.csv` again and generates the nftables commands from the parsed values. A tampered file could therefore assign addresses to the wrong country, but could not inject rules. Both maps are updated in a single atomic transaction.
+`fetch` processes data from the internet, so it runs unprivileged and cannot modify the firewall. `load` requires `CAP_NET_ADMIN` to update nftables, but has no network access. It parses and validates `ranges.csv` again and generates the nftables commands from the parsed values. A tampered file could therefore assign addresses to the wrong country, but could not inject rules. Both maps are updated in a single atomic transaction. `fetch-droplist` and `load-droplist` are separated in the same way.
 
 ## Prometheus metrics
 
 If fetches keep failing, the firewall continues to use the old data without any visible symptom. To detect this with Prometheus, export the metrics through the textfile collector of [node_exporter](https://github.com/prometheus/node_exporter) and set up an alert.
 
-Set `metrics_file` to a path ending in `.prom` in the collector's directory. The Debian package of node_exporter uses `/var/lib/prometheus/node-exporter`, and other installations set the directory with `--collector.textfile.directory`. The systemd unit does not permit writes to that directory by default. The NixOS module adds the permission automatically, and on other distributions you add it with `sudo systemctl edit geoip-nft-load.service`:
+Set `metrics_file` to a path ending in `.prom` in the collector's directory. The droplist requires a separate file, which is set with `metrics_file` under `[droplist]`. The Debian package of node_exporter uses `/var/lib/prometheus/node-exporter`, and other installations set the directory with `--collector.textfile.directory`. The systemd unit does not permit writes to that directory by default. The NixOS module adds the permission automatically, and on other distributions you add it with `sudo systemctl edit geoip-nft-load.service`, and with the same command for `geoip-nft-load-droplist.service`:
 
 ```ini
 [Service]
@@ -173,8 +248,10 @@ ReadWritePaths=/var/lib/prometheus/node-exporter
 | `geoip_nft_fetched_timestamp_seconds` | Time when the loaded data was fetched |
 | `geoip_nft_ranges{country,family}` | Number of ranges in the map |
 | `geoip_nft_size{country,family}` | Number of IPv4 addresses or IPv6 /48 networks in the map |
+| `geoip_nft_droplist_fetched_timestamp_seconds` | Time when the loaded droplist was fetched |
+| `geoip_nft_droplist_networks{family}` | Number of networks in the droplist set |
 
-Base the alert on the age of `geoip_nft_fetched_timestamp_seconds`, which stops advancing when fetches fail or are rejected.
+Base the alerts on the age of the two timestamps, which stop advancing when fetches fail or are rejected.
 
 ## Development
 
@@ -187,4 +264,4 @@ To add a data source, implement the `source` interface (`download` and `parse`) 
 
 ## Licence
 
-The code is licensed under the [MIT licence](LICENSE). The data is published by DB-IP under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), which requires attribution to [DB-IP](https://db-ip.com).
+The code is licensed under the [MIT licence](LICENSE). The data is published by DB-IP under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), which requires attribution to [DB-IP](https://db-ip.com). The droplist is published by [The Spamhaus Project](https://www.spamhaus.org/drop/terms/), which requires attribution and that the date and the copyright text remain with the data. `fetch-droplist` stores both in the header of `droplist.txt`.

@@ -31,14 +31,8 @@ func load(ctx context.Context, c *Config, dryRun bool, stdout, stderr io.Writer)
 		return err
 	}
 
-	// One nft run is one transaction, so the maps are never seen empty, and a
-	// failure leaves the old content in place.
-	cmd := exec.CommandContext(ctx, "nft", "-f", "-")
-	cmd.Stdin = &script
-	cmd.Stdout = stdout
-	cmd.Stderr = stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("nft: %w; does table %s %s in the ruleset declare the maps?", err, c.Nftables.Family, c.Nftables.Table)
+	if err := runNft(ctx, c, &script, stdout, stderr); err != nil {
+		return err
 	}
 	fmt.Fprintf(stdout, "loaded %d ranges for %s, data of %s\n",
 		len(loaded), strings.Join(c.Countries, " "), fetched.Format(time.DateOnly))
@@ -47,6 +41,19 @@ func load(ctx context.Context, c *Config, dryRun bool, stdout, stderr io.Writer)
 		if err := writeMetrics(c, fetched, loaded); err != nil {
 			return fmt.Errorf("the maps are loaded, but not the metrics: %w", err)
 		}
+	}
+	return nil
+}
+
+// runNft runs a script as one transaction, so the maps and sets are never seen
+// empty, and a failure leaves the old content in place.
+func runNft(ctx context.Context, c *Config, script io.Reader, stdout, stderr io.Writer) error {
+	cmd := exec.CommandContext(ctx, "nft", "-f", "-")
+	cmd.Stdin = script
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("nft: %w; does table %s %s in the ruleset declare the maps and sets?", err, c.Nftables.Family, c.Nftables.Table)
 	}
 	return nil
 }

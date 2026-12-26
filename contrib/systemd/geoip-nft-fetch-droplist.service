@@ -1,0 +1,47 @@
+[Unit]
+Description=Fetch the list of networks to block
+Documentation=https://github.com/rungekutta1942/geoip-nft
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/geoip-nft fetch-droplist
+# "+" runs this step as root, because the service itself has no privileges. "-"
+# ignores a failure of this step, because the load service reports it and a new
+# download would not correct it.
+ExecStartPost=+-/bin/systemctl restart geoip-nft-load-droplist.service
+# Retry a failed download, but not rejected data (status 3): the same file would
+# be downloaded and rejected again. Spamhaus asks for at least an hour between
+# downloads.
+Restart=on-failure
+RestartSec=61min
+RestartPreventExitStatus=3
+Nice=10
+IOSchedulingClass=idle
+
+DynamicUser=yes
+User=geoip-nft
+StateDirectory=geoip-nft
+CapabilityBoundingSet=
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+ProcSubset=pid
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+ProtectSystem=strict
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+SystemCallErrorNumber=EPERM
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources

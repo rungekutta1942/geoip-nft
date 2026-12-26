@@ -164,25 +164,35 @@ func checkPresent(ranges []Range, countries []string) error {
 
 // readList reads a file that writeList wrote, and returns when that was.
 func readList(path string) ([]Range, time.Time, error) {
-	// The file belongs to an unprivileged service. It must not be able to point
-	// to another file, or be a named pipe that never opens.
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, written, err := openStateFile(path)
 	if err != nil {
 		return nil, time.Time{}, err
 	}
 	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return nil, time.Time{}, err
-	}
-	if !info.Mode().IsRegular() {
-		return nil, time.Time{}, fmt.Errorf("%s is not a regular file", path)
-	}
 	ranges, err := parseRanges(f)
 	if err != nil {
 		return nil, time.Time{}, fmt.Errorf("%s: %w", path, err)
 	}
-	return ranges, info.ModTime(), nil
+	return ranges, written, nil
+}
+
+// openStateFile opens a file that fetch wrote, and returns when that was. The file
+// belongs to an unprivileged service, which must not be able to point load to
+// another file or to a named pipe that never opens.
+func openStateFile(path string) (*os.File, time.Time, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	info, err := f.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		err = fmt.Errorf("%s is not a regular file", path)
+	}
+	if err != nil {
+		f.Close()
+		return nil, time.Time{}, err
+	}
+	return f, info.ModTime(), nil
 }
 
 func writeList(path, source string, ranges []Range) error {

@@ -1,4 +1,5 @@
-// Command geoip-nft keeps nftables maps from address to country up to date.
+// Command geoip-nft keeps nftables maps from address to country up to date, and
+// optionally sets of networks to drop.
 //
 // It has two halves that are meant to run as separate services. "fetch" talks
 // to the internet and needs no privileges. "load" changes the firewall and
@@ -38,6 +39,9 @@ commands:
   check      check the configuration file
   countries  list every country: code, number and name
   version    print the version
+
+  fetch-droplist  download and check the list of networks to drop
+  load-droplist   load that list into nftables (needs CAP_NET_ADMIN)
 
 Run "geoip-nft <command> -h" for the flags of a command.
 `
@@ -83,6 +87,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case "load":
 		dryRun := flags.Bool("dry-run", false, "print the nftables commands and change nothing")
 		command = func(c *Config) error { return load(ctx, c, *dryRun, stdout, stderr) }
+	case "fetch-droplist":
+		command = func(c *Config) error { return fetchDroplist(ctx, c, stdout) }
+	case "load-droplist":
+		dryRun := flags.Bool("dry-run", false, "print the nftables commands and change nothing")
+		command = func(c *Config) error { return loadDroplist(ctx, c, *dryRun, stdout, stderr) }
 	case "defines":
 		command = func(c *Config) error { return writeDefines(stdout, c) }
 	case "check":

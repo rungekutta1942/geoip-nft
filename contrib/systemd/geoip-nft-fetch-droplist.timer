@@ -1,0 +1,12 @@
+[Unit]
+Description=Fetch the list of networks to block every day
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=12h
+# Without a fixed delay, two downloads could be less than an hour apart.
+FixedRandomDelay=yes
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

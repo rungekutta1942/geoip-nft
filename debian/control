@@ -15,4 +15,7 @@ Description: country maps for nftables
  ruleset can block or allow traffic by country. The ranges come from the free
  IP to Country Lite database of DB-IP and are updated by a systemd timer.
  .
+ It can also populate nftables sets with the Spamhaus DROP list of networks that
+ are hijacked or controlled by criminal operations.
+ .
  The rules that use the maps are up to the administrator.

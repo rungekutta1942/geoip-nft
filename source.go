@@ -67,7 +67,7 @@ func (s dbipLite) download(ctx context.Context, baseURL string, now time.Time) (
 		if err != nil {
 			return nil, "", err
 		}
-		body, err := s.get(ctx, address)
+		body, err := get(ctx, s.client, address)
 		if errors.Is(err, errNotFound) {
 			continue
 		}
@@ -76,13 +76,13 @@ func (s dbipLite) download(ctx context.Context, baseURL string, now time.Time) (
 	return nil, "", errors.New("DB-IP has no file for this month or the month before")
 }
 
-func (s dbipLite) get(ctx context.Context, address string) (io.ReadCloser, error) {
+func get(ctx context.Context, client *http.Client, address string) (io.ReadCloser, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "geoip-nft/"+version)
-	resp, err := s.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
