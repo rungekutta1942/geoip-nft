@@ -75,7 +75,7 @@ To upgrade, repeat these steps without installing `example.toml`, which would ov
 Add the flake as an input:
 
 ```nix
-inputs.geoip-nft.url = "github:rungekutta1942/geoip-nft/v0.1.1";
+inputs.geoip-nft.url = "github:rungekutta1942/geoip-nft/v0.2.0";
 ```
 
 Import the module in the machine's configuration and select the countries. `settings` accepts the same keys as [`example.toml`](example.toml) and is validated at build time.
@@ -260,7 +260,7 @@ go test ./...
 nix flake check    # also runs the services in a virtual machine
 ```
 
-To add a data source, implement the `source` interface (`download` and `parse`) and register the type in `sources` in `source.go`. To make a release, set the version in `nix/package.nix` and push a matching tag, such as `v0.1.1`.
+To add a data source, implement the `source` interface (`download` and `parse`) and register the type in `sources` in `source.go`. To make a release, set the version in `nix/package.nix` and push a matching tag, such as `v0.2.0`.
 
 ## Licence
 
